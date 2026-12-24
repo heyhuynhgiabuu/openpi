@@ -71,12 +71,12 @@ const ACCEPTABLE_EXTS_BY_MIME = new Map<string, ReadonlySet<string>>([
 ])
 
 export function sanitizeAttachmentBaseName(rawName: string, validatedMime?: string): string {
-  const base = path.basename(rawName.trim())
+  const base = path.basename(rawName.trim()).replace(/[.\s]+$/, '')
   const cleaned = base
     .replace(/[^A-Za-z0-9._-]/g, '_')
     .replace(/\.{2,}/g, '.')
     .replace(/^[._-]+/, '')
-    .replace(/[._\s-]+$/, '')
+    .replace(/\.+$/, '')
   const mime = validatedMime?.split(';')[0]?.trim().toLowerCase() ?? ''
   const canonicalExt = mime ? CANONICAL_MIME_EXT.get(mime) : undefined
   const rawExtCandidate = path.extname(cleaned).toLowerCase()

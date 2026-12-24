@@ -39,6 +39,7 @@ export function ComposerAttachmentsRow(props: { conversationId: number | null })
   createTrackedEffect(() => {
     const convId = props.conversationId
     setError(null)
+    setSavedItems([])
     refreshSaved(convId)
   })
 

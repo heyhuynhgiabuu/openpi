@@ -5,13 +5,15 @@ import path from 'node:path'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sanitizeAttachmentBaseName } from '../daemon/attachmentMime'
+import { isBlockedAttachmentFile, sanitizeAttachmentBaseName } from '../daemon/attachmentMime'
 import { ConversationAttachmentStore } from '../daemon/attachmentStore'
 import { ComposerAttachmentsRow } from '../src/components/composer/ComposerAttachmentsRow'
 import type { ConversationAttachment } from '../src/lib/ipc/attachments'
 import {
   addPendingAttachment,
+  getPendingAttachments,
   getPendingOrUploadingCount,
+  getUploadingAttachmentCount,
   hasPendingAttachmentsForSession,
   takePendingAttachments,
   waitAndTakePendingAttachments,
@@ -26,6 +28,8 @@ function makeTempDir(prefix: string): string {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  takePendingAttachments(1)
+  takePendingAttachments(2)
   takePendingAttachments(42)
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
@@ -49,6 +53,20 @@ describe('universal attachments Greptile hardening', () => {
     expect(sanitizeAttachmentBaseName('fake.pdf.', 'text/plain')).toBe('fake.pdf.txt')
     expect(sanitizeAttachmentBaseName('pic.png.', 'image/png')).toBe('pic.png')
     expect(sanitizeAttachmentBaseName('README', 'text/plain')).toBe('README')
+    for (const malformed of [
+      'evil.html!',
+      'evil.html!.',
+      'evil.html_',
+      'evil.html-',
+      'evil.svg_',
+      'evil.exe-',
+      'evil.dmg!',
+      'evil.bat._',
+    ]) {
+      const sanitized = sanitizeAttachmentBaseName(malformed, 'text/plain')
+      expect(sanitized).not.toMatch(/\.(html|svg|exe|dmg|bat)$/i)
+      expect(isBlockedAttachmentFile(sanitized, 'text/plain')).toBe(false)
+    }
   })
 
   it('excludes .tmp- incoming files from listing/reads/quota and sweeps stale .tmp- files', () => {
@@ -156,6 +174,19 @@ describe('universal attachments Greptile hardening', () => {
 
   it('ignores stale upload/refresh state and clears uploading indicator across conversation switches', async () => {
     let finishConv1Upload: ((att: ConversationAttachment) => void) | undefined
+    let finishConv2List: ((items: ConversationAttachment[]) => void) | undefined
+    let conv1SavedList: ConversationAttachment[] = [
+      {
+        id: 'dddddddddddddddd-init.txt',
+        conversationId: 1,
+        name: 'init.txt',
+        mimeType: 'text/plain',
+        size: 4,
+        path: '/tmp/init.txt',
+        url: '/api/files/attachment/1/dddddddddddddddd-init.txt',
+        createdAt: '2026-12-24T00:00:00.000Z',
+      },
+    ]
     const conv2Saved: ConversationAttachment = {
       id: 'eeeeeeeeeeeeeeee-two.txt',
       conversationId: 2,
@@ -166,42 +197,61 @@ describe('universal attachments Greptile hardening', () => {
       url: '/api/files/attachment/2/eeeeeeeeeeeeeeee-two.txt',
       createdAt: '2026-12-24T00:00:00.000Z',
     }
+    const conv1Uploaded: ConversationAttachment = {
+      ...conv2Saved,
+      id: 'ffffffffffffffff-one.txt',
+      conversationId: 1,
+      name: 'one.txt',
+    }
     vi.stubGlobal('openpi', {
       uploadConversationAttachment: vi.fn(
         () =>
           new Promise<ConversationAttachment>((resolve) => {
-            finishConv1Upload = resolve
+            finishConv1Upload = (att) => {
+              conv1SavedList = [...conv1SavedList, att]
+              resolve(att)
+            }
           })
       ),
-      listConversationAttachments: vi.fn(async (cid: number) => (cid === 2 ? [conv2Saved] : [])),
+      listConversationAttachments: vi.fn((cid: number) => {
+        if (cid === 1) return Promise.resolve(conv1SavedList)
+        return new Promise<ConversationAttachment[]>((resolve) => {
+          finishConv2List = resolve
+        })
+      }),
       deleteConversationAttachment: vi.fn(async () => true),
     })
     const [cid, setCid] = createSignal(1)
     const { container, findByLabelText, queryByLabelText } = render(() => (
       <ComposerAttachmentsRow conversationId={cid()} />
     ))
+    await findByLabelText('Delete saved init.txt')
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
     Object.defineProperty(input, 'files', {
       value: [new File(['a'], 'one.txt', { type: 'text/plain' })],
       configurable: true,
     })
     fireEvent.change(input)
-    await waitFor(() => expect(getPendingOrUploadingCount(1)).toBe(1))
+    await waitFor(() => expect(getUploadingAttachmentCount(1)).toBe(1))
+    const attachBtn = (await findByLabelText('Upload file attachment')) as HTMLButtonElement
+    expect(attachBtn.disabled).toBe(true)
 
     setCid(2)
-    await findByLabelText('Delete saved two.txt')
-    const attachBtn = (await findByLabelText('Upload file attachment')) as HTMLButtonElement
+    flush()
+    expect(queryByLabelText('Delete saved init.txt')).toBeNull()
     expect(attachBtn.disabled).toBe(false)
+    await waitFor(() => expect(finishConv2List).toBeDefined())
+    finishConv2List?.([conv2Saved])
+    await findByLabelText('Delete saved two.txt')
 
-    finishConv1Upload?.({
-      ...conv2Saved,
-      id: 'ffffffffffffffff-one.txt',
-      conversationId: 1,
-      name: 'one.txt',
+    finishConv1Upload?.(conv1Uploaded)
+    await waitFor(() => {
+      expect(getUploadingAttachmentCount(1)).toBe(0)
+      expect(getPendingAttachments(1).length).toBe(1)
     })
-    await waitFor(() => expect(getPendingOrUploadingCount(1)).toBe(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    flush()
     expect(queryByLabelText('Delete saved one.txt')).toBeNull()
-    expect(await findByLabelText('Delete saved two.txt')).toBeTruthy()
-    takePendingAttachments(1)
+    expect(queryByLabelText('Delete saved two.txt')).toBeTruthy()
   })
 })
