@@ -242,5 +242,31 @@ describe('PR 1c manifest-verified worktree trust inheritance', () => {
     expect(isLinkedWorktreeOf(forgedDir, repo)).toBe(false)
     expect(isLinkedWorktreeOf(cloneDir, repo)).toBe(false)
     expect(isLinkedWorktreeOf(symClone, repo)).toBe(false)
+
+    // Linked-worktree root and --separate-git-dir root resolve common git dir properly.
+    const nestedWt = path.join(root, 'nested-wt')
+    execFileSync('git', ['worktree', 'add', '-b', 'coca/nested', nestedWt, 'HEAD'], {
+      cwd: wt.cwd,
+      stdio: 'ignore',
+    })
+    expect(isLinkedWorktreeOf(nestedWt, wt.cwd)).toBe(true)
+    const sepRepo = path.join(root, 'sep-repo')
+    const sepGitDir = path.join(root, 'sep-gitdir')
+    const sepWt = path.join(root, 'sep-wt')
+    fs.mkdirSync(sepRepo, { recursive: true })
+    execFileSync('git', ['init', '-b', 'main', `--separate-git-dir=${sepGitDir}`], {
+      cwd: sepRepo,
+      stdio: 'ignore',
+    })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: sepRepo })
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: sepRepo })
+    fs.writeFileSync(path.join(sepRepo, 'README.md'), 'sep\n')
+    execFileSync('git', ['add', 'README.md'], { cwd: sepRepo })
+    execFileSync('git', ['commit', '-m', 'init'], { cwd: sepRepo, stdio: 'ignore' })
+    execFileSync('git', ['worktree', 'add', '-b', 'coca/sep', sepWt, 'HEAD'], {
+      cwd: sepRepo,
+      stdio: 'ignore',
+    })
+    expect(isLinkedWorktreeOf(sepWt, sepRepo)).toBe(true)
   }, 30_000)
 })

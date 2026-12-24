@@ -143,9 +143,27 @@ function readNoFollowSmallUtf8(filePath: string, maxBytes = 8192): string | null
   }
 }
 
+function resolveCommonGitDir(repoPath: string): string | null {
+  const dotGitPath = path.join(repoPath, '.git')
+  const st = fs.lstatSync(dotGitPath)
+  if (st.isSymbolicLink()) return null
+  if (st.isDirectory()) return fs.realpathSync.native(dotGitPath)
+  const content = readNoFollowSmallUtf8(dotGitPath)
+  const match = content === null ? null : /^gitdir:\s*([^\r\n]+)$/.exec(content.trim())
+  if (!match?.[1]) return null
+  const gitDir = fs.realpathSync.native(path.resolve(repoPath, match[1].trim()))
+  const commonPtr = readNoFollowSmallUtf8(path.join(gitDir, 'commondir'))
+  if (commonPtr !== null) {
+    const trimmed = commonPtr.trim()
+    if (!trimmed) return null
+    return fs.realpathSync.native(path.resolve(gitDir, trimmed))
+  }
+  return gitDir
+}
+
 /**
  * Verifies that `worktreePath` is a non-symlink linked Git worktree registered bidirectionally
- * under `rootRepoPath/.git/worktrees/<entry>` (rejects clones, symlinks, subdirs, forged files).
+ * under `rootRepoPath`'s common git dir `worktrees/<entry>` (supports linked & separate-git-dir roots).
  */
 export function isLinkedWorktreeOf(worktreePath: string, rootRepoPath: string): boolean {
   try {
@@ -157,7 +175,9 @@ export function isLinkedWorktreeOf(worktreePath: string, rootRepoPath: string): 
     const match = /^gitdir:\s*([^\r\n]+)$/.exec(content.trim())
     if (!match?.[1]) return false
     const realGitDir = fs.realpathSync.native(path.resolve(worktreePath, match[1].trim()))
-    const realWorktreesDir = fs.realpathSync.native(path.join(rootRepoPath, '.git', 'worktrees'))
+    const commonGitDir = resolveCommonGitDir(rootRepoPath)
+    if (!commonGitDir) return false
+    const realWorktreesDir = fs.realpathSync.native(path.join(commonGitDir, 'worktrees'))
     if (path.dirname(realGitDir) !== realWorktreesDir) return false
     const backPtr = readNoFollowSmallUtf8(path.join(realGitDir, 'gitdir'))
     if (backPtr === null) return false
