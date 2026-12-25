@@ -20,6 +20,7 @@ export function buildSearchRpcMethods(deps: {
             query,
             workspacePath: normalizedWorkspace,
             limit,
+            registeredWorkspacesOnly: true,
           })
           const authorizedHits = []
           for (const hit of hits) {

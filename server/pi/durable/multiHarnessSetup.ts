@@ -94,6 +94,7 @@ export function createMultiHarnessEnvironment(
   })
   const uiGate = createDurableUiGateController({
     getHarness: () => harnessRef,
+    isGateConversationAllowed: options.isGateConversationAllowed,
     onGateOpened: options.onUiGateOpened,
     onGateClosed: options.onUiGateClosed,
     onGrantConversation: permissions.onGrantConversation,

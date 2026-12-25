@@ -56,6 +56,7 @@ export interface DurableMainHostDeps {
   ) => readonly string[]
   sessionSearchIndex?: SessionSearchIndex
   isAuthorizedSessionSearchConversation?: (conversationId: number) => boolean | Promise<boolean>
+  isWorkspaceRegistered?: (workspacePath: string) => boolean | Promise<boolean>
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   getAgentDir: () => string

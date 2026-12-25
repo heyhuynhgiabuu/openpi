@@ -242,7 +242,9 @@ export async function handleAttachmentPutStream(
         const denied = revoked
           ? { status: 401 as const, error: 'unauthorized' }
           : await checkUploadDeviceAccess(deps, consumed.deviceId)
-        if (revoked || denied || !(await deps.isAuthorizedConversation(conversationId))) {
+        const authorized =
+          !revoked && !denied && (await deps.isAuthorizedConversation(conversationId))
+        if (revoked || denied || !authorized) {
           unlinkQuietly(reserved.tempPath)
           reserved.release()
           const status = revoked ? 401 : denied ? denied.status : 404

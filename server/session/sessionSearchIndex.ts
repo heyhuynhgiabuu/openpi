@@ -65,6 +65,7 @@ export interface SessionSearchIndex {
     conversationId?: number
     workspacePath?: string
     limit?: number
+    registeredWorkspacesOnly?: boolean
   }): Promise<SessionSearchHit[]>
   readEntries(input: {
     conversationId: number
@@ -87,9 +88,7 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
   let syncChain: Promise<number> = Promise.resolve(0)
 
   const syncOnce = async (): Promise<number> => {
-    if (!(await hasTable(db, entriesTable)) || !(await hasTable(db, 'session_search_fts'))) {
-      return 0
-    }
+    if (!(await hasTable(db, entriesTable)) || !(await hasTable(db, 'session_search_fts'))) return 0
     let totalIndexed = 0
     for (;;) {
       const wmRow = await db.get<Record<string, unknown>>(
@@ -98,27 +97,23 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
       )
       const wmParsed = wmRow ? watermarkRowSchema.safeParse(wmRow) : null
       const lastId = wmParsed?.success ? Number.parseInt(wmParsed.data.value, 10) || 0 : 0
-
       const rows = await db.all<Record<string, unknown>>(
         `select id, conversation_id, record from ${entriesTable} where id > ? order by id asc limit ?`,
         lastId,
         SEARCH_BATCH_SIZE
       )
       if (rows.length === 0) break
-
-      const parsedRows = rows
-        .map((r) => entryRowSchema.safeParse(r))
-        .filter((r) => r.success)
-        .map((r) => r.data)
+      const parsedRows = rows.flatMap((r) => {
+        const p = entryRowSchema.safeParse(r)
+        return p.success ? [p.data] : []
+      })
       if (parsedRows.length === 0) break
-
       const convIds = [...new Set(parsedRows.map((r) => r.conversation_id))]
       const ph = convIds.map(() => '?').join(', ')
       const metaByConv = new Map<number, z.infer<typeof sessionMetaRowSchema>>()
       if (await hasTable(db, 'sessions')) {
         const metaRows = await db.all<Record<string, unknown>>(
-          `select durable_conversation_id, workspace_path, title, deleted_at, owner_task_id
-           from sessions where durable_conversation_id in (${ph})`,
+          `select durable_conversation_id, workspace_path, title, deleted_at, owner_task_id from sessions where durable_conversation_id in (${ph})`,
           ...convIds
         )
         for (const m of metaRows) {
@@ -137,7 +132,6 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
           if (parsed.success && parsed.data.owner_task_id !== null) ownedConvIds.add(parsed.data.id)
         }
       }
-
       const maxSeenId = parsedRows[parsedRows.length - 1].id
       const batchIndexed = await db.transaction(async (tx) => {
         let count = 0
@@ -228,6 +222,11 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
       }
       if (hasSessions) {
         clauses.push('s.deleted_at is null', 's.owner_task_id is null', 's.archived_at is null')
+        if (input.registeredWorkspacesOnly) {
+          clauses.push(
+            'exists (select 1 from workspaces w where w.path = s.workspace_path and w.last_opened_at is not null)'
+          )
+        }
         if (input.workspacePath !== undefined) {
           clauses.push('s.workspace_path = ?')
           params.push(input.workspacePath)
@@ -280,20 +279,21 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
              order by score asc, entry_id desc
              limit ?`
       const rows = await db.all<Record<string, unknown>>(sql, ...params)
-      const hits: SessionSearchHit[] = []
-      for (const row of rows) {
+      return rows.flatMap((row) => {
         const parsed = ftsHitRowSchema.safeParse(row)
-        if (!parsed.success) continue
-        hits.push({
-          conversationId: parsed.data.conversation_id,
-          entryId: parsed.data.entry_id,
-          workspacePath: parsed.data.workspace_path,
-          role: parsed.data.role,
-          title: parsed.data.title,
-          snippet: parsed.data.snippet,
-        })
-      }
-      return hits
+        return parsed.success
+          ? [
+              {
+                conversationId: parsed.data.conversation_id,
+                entryId: parsed.data.entry_id,
+                workspacePath: parsed.data.workspace_path,
+                role: parsed.data.role,
+                title: parsed.data.title,
+                snippet: parsed.data.snippet,
+              },
+            ]
+          : []
+      })
     },
   }
 }

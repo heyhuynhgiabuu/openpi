@@ -11,7 +11,8 @@ import { sideQuestionAbortRequestSchema, sideQuestionAskRequestSchema } from '..
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { resolveAuthorizedCwd } from './authorizedCwd'
 import { createRpcBuilders } from './configMethods'
-import { isRegisteredDaemonConversation } from './registeredConversation'
+import { durableSessionPath } from '../../server/session/durablePath'
+import { isRegisteredDaemonConversation, isWorkspaceRegistered } from './registeredConversation'
 import { RpcError, type RpcMethodSpec } from './types'
 
 export interface DaemonSideQuestionDeps {
@@ -84,11 +85,15 @@ export function createDaemonSideQuestionController(
         let getRecentTranscript: () => Promise<SideQuestionHistoryTurn[]> = async () => []
 
         if (conversationId !== undefined) {
-          const authorized = await deps.host.isConversationAuthorized(conversationId)
-          if (
-            !authorized ||
-            !(await isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId))
-          ) {
+          const sessionPath = durableSessionPath(conversationId)
+          const allowed = deps.sessionIndex.isAuthorizedDurableSession(sessionPath)
+            ? (await deps.host.isConversationAuthorized(conversationId)) &&
+              (await isWorkspaceRegistered(
+                deps.sessionIndex.database,
+                deps.sessionIndex.getDurableWorkspacePath(sessionPath)
+              ))
+            : await isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId)
+          if (!allowed) {
             throw new RpcError(404, 'not_found', 'Conversation not found')
           }
           const meta = await deps.host.openConversationMeta(conversationId)

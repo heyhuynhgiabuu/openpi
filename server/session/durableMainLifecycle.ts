@@ -61,6 +61,7 @@ export async function openMainMultiHarness(deps: {
   resolveConversationReadOnlyDirs?: (cid: number, rootId?: number) => readonly string[]
   sessionSearchIndex?: SessionSearchIndex
   isAuthorizedSessionSearchConversation?: (conversationId: number) => boolean | Promise<boolean>
+  isGateConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   webSearchStore?: WebSearchStore
@@ -120,6 +121,7 @@ export async function openMainMultiHarness(deps: {
     }),
     onUiGateOpened: (gate) => deps.uiGate.onDurableGateOpened(gate),
     onUiGateClosed: (gate) => deps.uiGate.onDurableGateClosed(gate),
+    isGateConversationAllowed: deps.isGateConversationAllowed,
     onReport: (r) =>
       deps.log(
         r.kind === 'task_interrupted' ? 'warn' : 'error',
