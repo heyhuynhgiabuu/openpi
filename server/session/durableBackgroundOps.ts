@@ -40,6 +40,7 @@ export interface BackgroundOpsDeps {
 
 export interface CreateBackgroundConversationInput {
   cwd: string
+  workspacePath?: string
   model?: { provider: string; modelId: string }
   thinkingLevel?: string
 }
@@ -87,11 +88,12 @@ export async function createBackgroundConversation(
 ): Promise<CreatedBackgroundConversation> {
   deps.assertOpen()
   const [harness, runtime] = await Promise.all([deps.getHarness(), deps.getModelsRuntime()])
-  const isRemote = isRemoteWorkspaceKey(input.cwd)
+  const workspacePath = input.workspacePath ?? input.cwd
+  const isRemote = isRemoteWorkspaceKey(workspacePath) || isRemoteWorkspaceKey(input.cwd)
   const settings = createOpenPiSettingsStore({
     agentDir: deps.getAgentDir(),
-    cwd: isRemote ? null : input.cwd,
-    projectTrusted: isRemote ? false : deps.sessionIndex.isWorkspaceTrusted(input.cwd),
+    cwd: isRemote ? null : workspacePath,
+    projectTrusted: isRemote ? false : deps.sessionIndex.isWorkspaceTrusted(workspacePath),
   })
 
   let modelRef: { provider: string; modelId: string }
@@ -154,7 +156,7 @@ export async function createBackgroundConversation(
     path: sessionPath,
     sessionId: `durable-${conversationId}`,
     cwd: input.cwd,
-    workspacePath: input.cwd,
+    workspacePath,
     title: 'Untitled session',
     createdAt: now,
     updatedAt: now,

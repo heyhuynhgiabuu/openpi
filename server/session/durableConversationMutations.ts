@@ -5,7 +5,7 @@ import {
 } from '@earendil-works/pi-ai'
 import type { PermissionMode, SessionReady, SetOrchestrator } from '../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import { isWorktree } from '../git/worktree'
+import { isLinkedWorktreeOf } from '../git/worktree'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import { createOpenPiSettingsStore } from '../services/settingsStore'
 import { parseThinkingLevel } from './durableAuthSync'
@@ -147,7 +147,8 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
       })
       const forkedPath = durableSessionPath(forkedId)
       const parentWt = await getSessionWorktree(deps.sessionIndex.database, target.sessionPath)
-      const validWt = parentWt && isWorktree(parentWt.worktreePath) ? parentWt : null
+      const validWt =
+        parentWt && isLinkedWorktreeOf(parentWt.worktreePath, parentWt.rootCwd) ? parentWt : null
       const wsPath =
         validWt?.rootCwd ??
         deps.sessionIndex.getDurableWorkspacePath(target.sessionPath) ??
@@ -186,6 +187,7 @@ export function createStatelessConversationMutations(deps: ConversationOpsDeps) 
         messageCount: stats?.messageCount ?? 0,
         firstMessage: stats?.firstUserText ? truncate(stats.firstUserText, 140) : '',
       })
+      if (validWt) await deps.sessionIndex.refreshWorktreeRoots()
       deps.onSessionIndexChanged?.()
       await deps.admitConversation?.(forkedId).catch(() => false)
       const { ready } = await buildAttachedConversationState(

@@ -11,12 +11,11 @@ import type {
   WorkspaceInfo,
   WorkspaceTrustResult,
 } from '../../src/lib/ipc'
-import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
-import { verifyWorkspaceTrustManifest } from '../services/workspaceTrustManifest'
 import { listSessionInfos, type SessionHistoryPageOptions } from './sessionEntries'
 import { readCachedHistoryPage } from './sessionHistoryCache'
 import { canonicalizePath } from './sessionEntryUtils'
 import { runMigrations } from './sessionMigration'
+import { evaluateWorkspaceTrust, loadLiveWorktreeRootMap } from './worktreeStore'
 import {
   archiveDurableSessionsWithNotifications,
   deleteDurableSessionsWithNotifications,
@@ -40,6 +39,7 @@ export class SessionIndexStore {
   private readonly ownsDb: boolean
   private readonly prefsCache = new Map<string, string>()
   private readonly trustedWorkspaces = new Map<string, string | null>()
+  private readonly worktreeRoots = new Map<string, string>()
   private readonly sessionTitles = new Map<string, string>()
   private readonly durableMeta = new Map<string, DurableSessionMeta>()
   private readonly MAX_CACHE_ENTRIES = 8
@@ -79,16 +79,19 @@ export class SessionIndexStore {
   }
 
   private async hydrateCaches(): Promise<void> {
-    const [prefs, trusted, titles, durable] = await Promise.all([
+    const [prefs, trusted, titles, durable, worktrees] = await Promise.all([
       sq.loadAllPrefs(this.db),
       sq.loadTrustedWorkspaces(this.db),
       sq.loadSessionTitles(this.db),
       dsq.loadDurableSessionMeta(this.db),
+      loadLiveWorktreeRootMap(this.db),
     ])
     this.prefsCache.clear()
     for (const [k, v] of prefs) this.prefsCache.set(k, v)
     this.trustedWorkspaces.clear()
     for (const [cwd, manifestJson] of trusted) this.trustedWorkspaces.set(cwd, manifestJson)
+    this.worktreeRoots.clear()
+    for (const [wtPath, root] of worktrees) this.worktreeRoots.set(wtPath, root)
     this.sessionTitles.clear()
     for (const [p, title] of titles) this.sessionTitles.set(p, title)
     this.durableMeta.clear()
@@ -115,30 +118,27 @@ export class SessionIndexStore {
     else this.trustedWorkspaces.delete(result.cwd)
     return { cwd: result.cwd, trusted: result.trusted, trustedAt: result.trustedAt }
   }
-
+  async refreshWorktreeRoots(): Promise<void> {
+    const next = await loadLiveWorktreeRootMap(this.db)
+    this.worktreeRoots.clear()
+    for (const [wtPath, root] of next) this.worktreeRoots.set(wtPath, root)
+  }
+  listLiveWorktreePathsForRoot(rootCwd: string): string[] {
+    const target = canonicalizePath(rootCwd)
+    return [...this.worktreeRoots].filter(([, root]) => root === target).map(([wt]) => wt)
+  }
   isWorkspaceTrusted(cwd: string): boolean {
-    const canonical = canonicalizePath(cwd)
-    if (!this.trustedWorkspaces.has(canonical)) return false
-    if (isRemoteWorkspaceKey(canonical)) return true
-    const storedJson = this.trustedWorkspaces.get(canonical) ?? null
-    return verifyWorkspaceTrustManifest(storedJson, canonical).valid
+    return evaluateWorkspaceTrust(cwd, this.trustedWorkspaces, this.worktreeRoots).trusted
   }
-
   getWorkspaceTrustMismatch(cwd: string): string[] {
-    const canonical = canonicalizePath(cwd)
-    if (!this.trustedWorkspaces.has(canonical) || isRemoteWorkspaceKey(canonical)) return []
-    const storedJson = this.trustedWorkspaces.get(canonical) ?? null
-    return verifyWorkspaceTrustManifest(storedJson, canonical).changedKinds
+    return evaluateWorkspaceTrust(cwd, this.trustedWorkspaces, this.worktreeRoots).changedKinds
   }
-
   async getLastWorkspace(): Promise<string | null> {
     return sq.getLastWorkspace(this.db)
   }
-
   async listWorkspaces(): Promise<WorkspaceInfo[]> {
     return sq.listWorkspaces(this.db)
   }
-
   // ── Session refresh + listing ────────────────────────────────────────────────
 
   async refreshSessions(
@@ -171,11 +171,9 @@ export class SessionIndexStore {
   ): Promise<SessionListItem[]> {
     return sq.listSessions(this.db, options, activeSessionPath, workspacePath)
   }
-
   async getUsageSummary(request: UsageSummaryRequest = {}): Promise<UsageSummary> {
     return _getUsageSummary(this.db, request)
   }
-
   // ── Durable session index helpers ───────────────────────────────────────────
 
   async upsertDurableSession(input: DurableSessionIndexInput): Promise<void> {

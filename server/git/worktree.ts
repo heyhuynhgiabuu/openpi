@@ -7,6 +7,7 @@
 
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import * as path from 'node:path'
 import simpleGit from 'simple-git'
 import { assertSafeBranchName } from './gitRef'
@@ -47,7 +48,7 @@ export async function createWorktree(options: WorktreeOptions): Promise<CreateWo
   const baseBranch = assertSafeBranchName(options.baseBranch)
   const parentDir = path.dirname(worktreePath)
   if (!fs.existsSync(parentDir)) {
-    fs.mkdirSync(parentDir, { recursive: true })
+    fs.mkdirSync(parentDir, { recursive: true, mode: 0o700 })
   }
 
   const git = simpleGit({ baseDir: repoPath })
@@ -114,17 +115,98 @@ export function isWorktree(dir: string): boolean {
   return fs.statSync(gitPath).isDirectory() || fs.statSync(gitPath).isFile()
 }
 
+function readNoFollowSmallUtf8(filePath: string, maxBytes = 8192): string | null {
+  let lst: fs.Stats
+  try {
+    lst = fs.lstatSync(filePath)
+  } catch {
+    return null
+  }
+  if (lst.isSymbolicLink() || !lst.isFile() || lst.size > maxBytes) return null
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)
+  const fd = fs.openSync(filePath, flags)
+  try {
+    const fst = fs.fstatSync(fd)
+    if (!fst.isFile() || fst.dev !== lst.dev || fst.ino !== lst.ino || fst.size > maxBytes) {
+      return null
+    }
+    const buf = Buffer.allocUnsafe(maxBytes + 1)
+    let offset = 0
+    while (offset < buf.length) {
+      const n = fs.readSync(fd, buf, offset, buf.length - offset, offset)
+      if (n <= 0) break
+      offset += n
+    }
+    return offset > maxBytes ? null : buf.subarray(0, offset).toString('utf8')
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+function resolveCommonGitDir(repoPath: string): string | null {
+  const dotGitPath = path.join(repoPath, '.git')
+  const st = fs.lstatSync(dotGitPath)
+  if (st.isSymbolicLink()) return null
+  if (st.isDirectory()) return fs.realpathSync.native(dotGitPath)
+  const content = readNoFollowSmallUtf8(dotGitPath)
+  const match = content === null ? null : /^gitdir:\s*([^\r\n]+)$/.exec(content.trim())
+  if (!match?.[1]) return null
+  const gitDir = fs.realpathSync.native(path.resolve(repoPath, match[1].trim()))
+  const commonPtr = readNoFollowSmallUtf8(path.join(gitDir, 'commondir'))
+  if (commonPtr !== null) {
+    const trimmed = commonPtr.trim()
+    if (!trimmed) return null
+    return fs.realpathSync.native(path.resolve(gitDir, trimmed))
+  }
+  return gitDir
+}
+
+/**
+ * Verifies that `worktreePath` is a non-symlink linked Git worktree registered bidirectionally
+ * under `rootRepoPath`'s common git dir `worktrees/<entry>` (supports linked & separate-git-dir roots).
+ */
+export function isLinkedWorktreeOf(worktreePath: string, rootRepoPath: string): boolean {
+  try {
+    const wtStat = fs.lstatSync(worktreePath)
+    if (wtStat.isSymbolicLink() || !wtStat.isDirectory()) return false
+    const dotGitPath = path.join(worktreePath, '.git')
+    const content = readNoFollowSmallUtf8(dotGitPath)
+    if (content === null) return false
+    const match = /^gitdir:\s*([^\r\n]+)$/.exec(content.trim())
+    if (!match?.[1]) return false
+    const realGitDir = fs.realpathSync.native(path.resolve(worktreePath, match[1].trim()))
+    const commonGitDir = resolveCommonGitDir(rootRepoPath)
+    if (!commonGitDir) return false
+    const realWorktreesDir = fs.realpathSync.native(path.join(commonGitDir, 'worktrees'))
+    if (path.dirname(realGitDir) !== realWorktreesDir) return false
+    const backPtr = readNoFollowSmallUtf8(path.join(realGitDir, 'gitdir'))
+    if (backPtr === null) return false
+    const realBackTarget = fs.realpathSync.native(path.resolve(realGitDir, backPtr.trim()))
+    return realBackTarget === fs.realpathSync.native(dotGitPath)
+  } catch {
+    return false
+  }
+}
+
 /** Get the default directory where Coca stores managed worktrees (strictly outside COCA_DATA_DIR). */
 export function getWorktreeStoreDir(): string {
-  const home = process.env.HOME || process.env.USERPROFILE || ''
+  const home = process.env.HOME || process.env.USERPROFILE || os.homedir()
   return path.join(home, '.coca-worktrees')
 }
 
 /** Generate a unique worktree path for a thread. */
-export function generateWorktreePath(repoRoot: string, threadId: string): string {
-  const storeDir = getWorktreeStoreDir()
-  const repoName = path.basename(repoRoot)
-  return path.join(storeDir, `${repoName}-${threadId}`)
+export function generateWorktreePath(
+  repoRoot: string,
+  threadId: string,
+  storeDir = getWorktreeStoreDir()
+): string {
+  const repoName =
+    path
+      .basename(repoRoot)
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .replace(/^\.+/, '') || 'repo'
+  const cleanId = threadId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'wt'
+  return path.join(storeDir, `${repoName}-${cleanId}`)
 }
 
 /** Get the current branch name of a repository. Returns 'HEAD' if detached. */

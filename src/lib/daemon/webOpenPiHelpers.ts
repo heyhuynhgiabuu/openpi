@@ -5,6 +5,8 @@ import type { UsageSummary } from '../ipc'
 export const createdConversationSchema = z.object({
   conversationId: z.number().int().positive(),
   sessionPath: z.string().min(1),
+  rootCwd: z.string().min(1).optional(),
+  worktreeBranch: z.string().min(1).optional(),
 })
 
 export const navigateResultSchema = z.object({

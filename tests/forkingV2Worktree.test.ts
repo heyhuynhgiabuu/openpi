@@ -103,7 +103,10 @@ describe('Slice 4: Forking v2 guards and worktree propagation', () => {
   it('copies session_worktrees on worktree fork and preserves parentSessionPath on switchActiveBranch', async () => {
     const rootDir = makeTempDir('openpi-wt-root-')
     const wtDir = makeTempDir('openpi-wt-dir-')
-    fs.writeFileSync(path.join(wtDir, '.git'), 'gitdir: /tmp/fake-gitdir\n')
+    const adminDir = path.join(rootDir, '.git', 'worktrees', 'wt')
+    fs.mkdirSync(adminDir, { recursive: true })
+    fs.writeFileSync(path.join(wtDir, '.git'), `gitdir: ${adminDir}\n`)
+    fs.writeFileSync(path.join(adminDir, 'gitdir'), `${path.join(wtDir, '.git')}\n`)
     const db = await openUnifiedDatabase(path.join(rootDir, 'coca.sqlite'))
     try {
       const store = await SessionIndexStore.open(db.db)
