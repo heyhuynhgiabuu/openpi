@@ -11,13 +11,13 @@ import { createOutputCleaner } from './ansi'
  * durable session.
  *
  * Runs through the same execution environment as the model's `bash` tool, keeps the same output
- * window (the last 2000 lines or 50 KB), and records the run as an `openpi.bash` entry. Unless the
+ * window (the last 2000 lines or 50 KB), and records the run as an `coca.bash` entry. Unless the
  * user excluded it, the entry also carries a model-visible message, so the model knows what the
  * user ran, as in the SDK path.
  */
 
 /** Application entry kind; pi-durable reserves `pi.*`. */
-export const BASH_KIND = 'openpi.bash'
+export const BASH_KIND = 'coca.bash'
 
 const MAX_BYTES = 50 * 1024
 const MAX_LINES = 2000

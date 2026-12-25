@@ -38,7 +38,7 @@ export interface RemoteReviewReadResult {
 }
 
 export interface DurableReviewOptions {
-  /** Mirrors `OPENPI_PREAPPLY_REVIEW=1`; off means this hook never asks. */
+  /** Mirrors `COCA_PREAPPLY_REVIEW=1`; off means this hook never asks. */
   enabled: boolean
   /** Optional live enabled predicate for multi-conversation hosts whose preference can toggle. */
   isEnabled?: () => boolean

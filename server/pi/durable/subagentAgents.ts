@@ -20,7 +20,7 @@ import { parseSubagentModelSpecs, type SubagentModelSpec } from './subagentModel
  * trusted `<workspace>/.pi/agents/*.md`). Project presets override global presets by name.
  */
 
-export const SUBAGENTS_EXTENSION_NAME = 'openpi.subagents'
+export const SUBAGENTS_EXTENSION_NAME = 'coca.subagents'
 const READ_ONLY_TOOLS = ['read'] as const
 
 export interface SubagentPreset {
@@ -221,7 +221,7 @@ export function discoverSubagentPresets(options: {
 
 /**
  * Convert an optional subagent preset into a Durable `AgentChange` for the child conversation.
- * Always removes `openpi.subagents` to prevent recursive subagent spawning, and enforces
+ * Always removes `coca.subagents` to prevent recursive subagent spawning, and enforces
  * read-only presets by restricting tools to the read-only subset (never write/edit/bash/codemode).
  */
 export function buildChildAgentChange(

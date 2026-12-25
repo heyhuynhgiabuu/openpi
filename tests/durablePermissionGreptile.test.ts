@@ -32,7 +32,7 @@ afterEach(() => {
 describe('durablePermissionModes — PR #356 Greptile hardening regressions', () => {
   it('does not allow remote symlink escaping an allow-ruled dir', async () => {
     const dir = makeTempDir('openpi-perm-remote-allow-sym-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -70,7 +70,7 @@ describe('durablePermissionModes — PR #356 Greptile hardening regressions', ()
     const secondFile = path.join(dir, 'second.txt')
     fs.writeFileSync(secondFile, 'orig\n')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

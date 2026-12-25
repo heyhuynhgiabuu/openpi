@@ -5,7 +5,6 @@ import { runBackupCommand, runRestoreCommand } from './backupCommand'
 import { runConfigCommand } from './configCommand'
 import { runDoctorCommand } from './doctorCommand'
 import { loadBundledDaemonEntry } from './loadDaemonEntry'
-import { runMigrateCommand } from './migrateCommand'
 import { runPathsCommand } from './pathsCommand'
 import { runDevicesCommand, runWorkspaceCommand } from './resourceCommands'
 import { runLogsCommand } from './serviceLogs'
@@ -39,8 +38,7 @@ Configuration & Resources:
   devices list [--data-dir <path>] [--json]
   devices revoke <device-id> [--data-dir <path>]
 
-Diagnostics, Migration & Backups:
-  migrate --from <dir> [--to <dir>] [--dry-run] [--json]
+Diagnostics & Backups:
   backup <dest-dir> [--data-dir <path>] [--include-key] [--json]
   restore <backup-dir> [--data-dir <path>] [--force] [--skip-key] [--json]
   paths [--data-dir <path>] [--json]
@@ -48,7 +46,6 @@ Diagnostics, Migration & Backups:
   version
   help
 `
-export const OPENPI_USAGE = COCA_USAGE
 
 function repoRootFromBundle(): string {
   // Bundle lives at <repo>/out/cli/index.js.
@@ -123,8 +120,6 @@ async function main(): Promise<number> {
       }
       return 0
     }
-    case 'migrate':
-      return runMigrateCommand(argv.slice(1), { version: pkg.version })
     case 'backup':
       return runBackupCommand(argv.slice(1), { version: pkg.version })
     case 'restore':

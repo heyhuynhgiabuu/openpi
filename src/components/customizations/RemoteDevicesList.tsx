@@ -35,7 +35,7 @@ export function RemoteDevicesList(props: RemoteDevicesListProps) {
         </Show>
         <Show when={props.isWebMode}>
           <div class="osp-row-desc">
-            Pair new devices on the host with <code>openpi pair</code>.
+            Pair new devices on the host with <code>coca pair</code>.
             <Show when={!props.canRevoke}>
               {' '}
               Start the daemon with <code>--control-enabled</code> to revoke devices from the web.

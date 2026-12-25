@@ -24,7 +24,7 @@ export type GateSleep = {
 }
 
 export const UiGateResponseSignal = defineSignal({
-  name: 'openpi.ui_gate.response',
+  name: 'coca.ui_gate.response',
   version: 1,
   schema: obj({
     id: str(),
@@ -42,7 +42,7 @@ export type PendingUiGatesState = {
 }
 
 export const PendingUiGatesDoc = defineDoc<PendingUiGatesState>({
-  kind: 'openpi.ui_gates.pending',
+  kind: 'coca.ui_gates.pending',
   version: 1,
   scope: 'session',
   initial: () => ({ gates: {} }),

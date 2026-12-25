@@ -81,7 +81,7 @@ export function installPolicyAndReviewExtensions(params: {
     const wiring = typeof options.policy === 'object' ? options.policy : {}
     registry.install(
       defineExtension({
-        name: 'openpi.policy',
+        name: 'coca.policy',
         hooks: [
           hook(
             ToolTask,
@@ -109,7 +109,7 @@ export function installPolicyAndReviewExtensions(params: {
   } else if (unifiedReview) {
     registry.install(
       defineExtension({
-        name: 'openpi.review',
+        name: 'coca.review',
         hooks: [hook(ToolTask, reviewToolHooks(unifiedReview))],
       })
     )

@@ -142,7 +142,7 @@ describe('remote policy, review, and branch/subagent WorkspaceEnvDoc inheritance
 
   it('persists WorkspaceEnvDoc across subagent_spawn children and root-reset navigate', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-remote-inherit-'))
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const remoteKey = formatRemoteWorkspaceKey('devbox', '/srv/project')
     const remoteSpy = vi.fn(async (targetId: string, remoteCwd: string) => {
       const notSupported = () =>

@@ -55,8 +55,8 @@ function orchestratorSectionText(ctx: TranscriptContext): string {
   let active = ''
   for (const msg of ctx.messages) {
     if (msg.role !== 'system' || !msg.sections) continue
-    if (Object.hasOwn(msg.sections, 'openpi-orchestrator')) {
-      active = msg.sections['openpi-orchestrator'] ?? ''
+    if (Object.hasOwn(msg.sections, 'coca-orchestrator')) {
+      active = msg.sections['coca-orchestrator'] ?? ''
     }
   }
   return active
@@ -79,7 +79,7 @@ function viewMeta(id: number, cwd: string) {
   return { sessionId: `durable-${id}`, sessionName: null, cwd, model: null, thinkingLevel: null }
 }
 
-describe('openpi.orchestrator direct passthrough & hidden review projection', () => {
+describe('coca.orchestrator direct passthrough & hidden review projection', () => {
   it('runs direct passthrough when planner and executor match model+thinking, and switches on thinking changes', async () => {
     const cwd = makeTempDir()
     const { models, faux } = setupModels()
@@ -160,7 +160,7 @@ describe('openpi.orchestrator direct passthrough & hidden review projection', ()
     }
   })
 
-  it('hides internal openpi.orchestrator.review entries from chat, live stream, inbox queue, and JSONL tree', async () => {
+  it('hides internal coca.orchestrator.review entries from chat, live stream, inbox queue, and JSONL tree', async () => {
     const cwd = makeTempDir()
     const { models, faux } = setupModels()
     const harness = await openMultiDurableHarness({

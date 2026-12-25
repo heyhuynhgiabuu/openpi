@@ -64,7 +64,7 @@ async function withLockedDb<T>(
   })
   const lock = acquireDaemonLock(hostConfig.dataDir, { version: hostConfig.version })
   try {
-    const unifiedDb = await openUnifiedDatabase(path.join(hostConfig.dataDir, 'openpi.sqlite'), {
+    const unifiedDb = await openUnifiedDatabase(path.join(hostConfig.dataDir, 'coca.sqlite'), {
       recoverOnCorrupt: false,
     })
     try {

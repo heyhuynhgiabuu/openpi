@@ -217,39 +217,36 @@ describe('resolveRemoteBind', () => {
       port: DEFAULT_REMOTE_PORT,
     })
     expect(
-      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '127.0.0.1', OPENPI_REMOTE_PORT: '0' })
+      resolveRemoteBind(undefined, { COCA_REMOTE_HOST: '127.0.0.1', COCA_REMOTE_PORT: '0' })
     ).toEqual({ host: '127.0.0.1', port: 0 })
     expect(
-      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: 'LOCALHOST', OPENPI_REMOTE_PORT: '9000' })
+      resolveRemoteBind(undefined, { COCA_REMOTE_HOST: 'LOCALHOST', COCA_REMOTE_PORT: '9000' })
     ).toEqual({ host: '127.0.0.1', port: 9000 })
     expect(
-      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: ' ::1 ', OPENPI_REMOTE_PORT: '9000' })
+      resolveRemoteBind(undefined, { COCA_REMOTE_HOST: ' ::1 ', COCA_REMOTE_PORT: '9000' })
     ).toEqual({ host: '::1', port: 9000 })
     expect(
-      resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: '[::1]', OPENPI_REMOTE_PORT: '9000' })
+      resolveRemoteBind(undefined, { COCA_REMOTE_HOST: '[::1]', COCA_REMOTE_PORT: '9000' })
     ).toEqual({ host: '::1', port: 9000 })
   })
 
-  it('fails closed when OPENPI_REMOTE_HOST is set to a non-loopback or prototype key', () => {
+  it('fails closed when COCA_REMOTE_HOST is set to a non-loopback or prototype key', () => {
     for (const badHost of ['192.168.1.10', 'evil.example', '0.0.0.0', 'toString']) {
-      expect(() => resolveRemoteBind(undefined, { OPENPI_REMOTE_HOST: badHost })).toThrow(
-        /Invalid OPENPI_REMOTE_HOST/
-      )
       expect(() => resolveRemoteBind(undefined, { COCA_REMOTE_HOST: badHost })).toThrow(
         /Invalid COCA_REMOTE_HOST/
       )
     }
   })
 
-  it('validates port strings and lets explicitPort override OPENPI_REMOTE_PORT', () => {
+  it('validates port strings and lets explicitPort override COCA_REMOTE_PORT', () => {
     for (const badPort of ['-1', '65536', '08787', 'abc', '']) {
-      expect(resolveRemoteBind(undefined, { OPENPI_REMOTE_PORT: badPort })).toEqual({
+      expect(resolveRemoteBind(undefined, { COCA_REMOTE_PORT: badPort })).toEqual({
         host: '0.0.0.0',
         port: 8787,
       })
     }
     expect(
-      resolveRemoteBind(9123, { OPENPI_REMOTE_HOST: '127.0.0.1', OPENPI_REMOTE_PORT: '0' })
+      resolveRemoteBind(9123, { COCA_REMOTE_HOST: '127.0.0.1', COCA_REMOTE_PORT: '0' })
     ).toEqual({ host: '127.0.0.1', port: 9123 })
   })
 })

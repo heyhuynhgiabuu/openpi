@@ -50,7 +50,7 @@ describe('durable lifecycle abort & startup pre-abort for archived/deleted sessi
 
   beforeEach(() => {
     rootDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-lifecycle-abort-')))
-    dbPath = path.join(rootDir, 'openpi.sqlite')
+    dbPath = path.join(rootDir, 'coca.sqlite')
     workspace = path.join(rootDir, 'ws')
     fs.mkdirSync(workspace, { recursive: true })
     outsideFile = path.join(rootDir, 'outside-archived.txt')

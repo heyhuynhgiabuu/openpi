@@ -73,7 +73,7 @@ export class SessionIndexStore {
     }
   }
 
-  /** Shared handle for sibling stores in the same unified `openpi.sqlite` (e.g. remote devices). */
+  /** Shared handle for sibling stores in the same unified `coca.sqlite` (e.g. remote devices). */
   get database(): SqliteDatabase {
     return this.db
   }

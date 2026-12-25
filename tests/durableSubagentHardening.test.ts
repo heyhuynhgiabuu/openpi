@@ -40,7 +40,7 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
     fs.mkdirSync(ws, { recursive: true })
     fs.writeFileSync(outside, 'secret-outside')
 
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -159,7 +159,7 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
     const dir = makeTempDir('openpi-fork-detach-')
     const ws = path.join(dir, 'ws')
     fs.mkdirSync(ws, { recursive: true })
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -222,7 +222,7 @@ describe('durableSubagentHardening — live mode propagation & gate attribution'
 
   it('prevents cold-cache remote subagent from loading colliding local .pi/agents presets (P1-6)', async () => {
     const dir = makeTempDir('openpi-cold-remote-sub-')
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const collidingPath = path.join(dir, 'repo')
     fs.mkdirSync(path.join(collidingPath, '.pi', 'agents'), { recursive: true })
     fs.writeFileSync(

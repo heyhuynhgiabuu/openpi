@@ -223,7 +223,7 @@ export function ensureSandboxTmpDir(workspacePath: string, baseTmpDir?: string):
   const canonicalWs = canonicalizeLocalPath(workspacePath)
   const realTmpBase = canonicalizeLocalPath(baseTmpDir ?? os.tmpdir())
   const hash = createHash('sha256').update(canonicalWs).digest('hex').slice(0, 12)
-  const dir = path.join(realTmpBase, `openpi-sb-${hash}`)
+  const dir = path.join(realTmpBase, `coca-sb-${hash}`)
   const canonicalDir = ensureSafeOwnedDir(dir, realTmpBase, 'sandbox temp')
   ensureSafeOwnedDir(path.join(canonicalDir, 'cache'), canonicalDir, 'sandbox cache')
   return canonicalDir

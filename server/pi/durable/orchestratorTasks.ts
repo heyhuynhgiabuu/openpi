@@ -17,7 +17,7 @@ import {
   type OrchestratorPendingReview,
 } from './orchestratorDoc'
 
-/** Durable background/hook tasks and phase prompt templates for `openpi.orchestrator`. */
+/** Durable background/hook tasks and phase prompt templates for `coca.orchestrator`. */
 
 export function hasPendingUserSteer(items: readonly InboxItem[] | undefined): boolean {
   return (items ?? []).some(
@@ -43,7 +43,7 @@ export const OrchestratorCadenceTask = defineTask<
   { phase: 'run' },
   AfterToolsDecision
 >({
-  name: 'openpi.orchestrator.cadence',
+  name: 'coca.orchestrator.cadence',
   version: 1,
   initial: () => ({ phase: 'run' }),
   phases: {
@@ -102,7 +102,7 @@ export const OrchestratorHandbackTask = defineTask<
   { phase: 'run' },
   AfterToolsDecision
 >({
-  name: 'openpi.orchestrator.handback',
+  name: 'coca.orchestrator.handback',
   version: 1,
   initial: () => ({ phase: 'run' }),
   phases: {
@@ -150,7 +150,7 @@ export const OrchestratorSyncToolsTask = defineTask<
   { phase: 'run' },
   AfterToolsDecision
 >({
-  name: 'openpi.orchestrator.sync_tools',
+  name: 'coca.orchestrator.sync_tools',
   version: 1,
   initial: () => ({ phase: 'run' }),
   phases: {
@@ -178,7 +178,7 @@ export const OrchestratorSyncToolsTask = defineTask<
 })
 
 export const OrchestratorResetTask = defineTask<Record<string, never>, { phase: 'run' }, null>({
-  name: 'openpi.orchestrator.reset',
+  name: 'coca.orchestrator.reset',
   version: 1,
   initial: () => ({ phase: 'run' }),
   phases: {

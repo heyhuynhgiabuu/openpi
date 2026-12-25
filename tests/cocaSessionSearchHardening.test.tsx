@@ -37,7 +37,7 @@ describe('coca.search Greptile hardening', () => {
     const dir = makeTempDir('coca-fts-hard-')
     const ws = path.join(dir, 'ws')
     fs.mkdirSync(ws, { recursive: true })
-    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openNodeSqliteDatabase(path.join(dir, 'coca.sqlite'))
     try {
       await runMigrations(db)
       await db.exec(
@@ -176,7 +176,7 @@ describe('coca.search Greptile hardening', () => {
     expect(iso.foreignExtensions('/ws', false)).toEqual([])
 
     const dir = makeTempDir('coca-fts-bound-')
-    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openNodeSqliteDatabase(path.join(dir, 'coca.sqlite'))
     try {
       await runMigrations(db)
       await db.exec(
@@ -235,7 +235,7 @@ describe('coca.search Greptile hardening', () => {
     const dir = makeTempDir('coca-fts-fork-')
     const ws = path.join(dir, 'ws')
     fs.mkdirSync(ws, { recursive: true })
-    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openNodeSqliteDatabase(path.join(dir, 'coca.sqlite'))
     try {
       await runMigrations(db)
       await db.exec(

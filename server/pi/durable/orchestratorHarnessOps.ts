@@ -19,7 +19,7 @@ import { ConversationPolicyDoc } from './policyDoc'
 import type { DurableModelRef } from './types'
 
 /**
- * Harness-level helpers for `openpi.orchestrator`:
+ * Harness-level helpers for `coca.orchestrator`:
  * - Idle-submit safety net (resets `execute → plan` after abort / `model_error` / `turn_limit`).
  * - Atomic enable/disable/reconfigure of `OrchestratorDoc` + `AgentDoc`.
  * - Atomic disable when user selects a plain model via `set_model`.

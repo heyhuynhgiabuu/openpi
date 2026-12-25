@@ -73,7 +73,7 @@ export async function dispatchInputCommand(
       type: 'session_event',
       event: {
         type: 'extension_error',
-        extensionPath: 'openpi',
+        extensionPath: 'coca',
         event: 'prompt',
         error: `Unknown command ${parsed.unknownCommand}`,
       },

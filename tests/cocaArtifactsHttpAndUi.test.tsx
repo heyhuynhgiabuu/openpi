@@ -35,7 +35,7 @@ afterEach(() => {
 describe('coca.artifact HTTP, RPC, store invariants, and UI bridge', () => {
   it('enforces file-cookie/Sec-Fetch-Site/query-param auth over startRemoteServer, plus quotas, update versioning, and rate limit', async () => {
     const dir = makeTempDir('coca-art-http-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const devices = await RemoteDeviceStore.open(db.db)
     const auth = new RemoteAuth(devices)
     const fileSessions = new FileSessionStore()
@@ -142,7 +142,7 @@ describe('coca.artifact HTTP, RPC, store invariants, and UI bridge', () => {
       expect((await fetch(url)).status).toBe(401)
 
       const mint = fileSessions.mint(paired.device.id)
-      const cookie = `openpi_file_session=${mint.token}`
+      const cookie = `coca_file_session=${mint.token}`
       expect(
         (await fetch(url, { headers: { cookie, 'sec-fetch-site': 'cross-site' } })).status
       ).toBe(403)

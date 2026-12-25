@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 describe('daemon/envVars & dual COCA/OPENPI security', () => {
-  it('prefers COCA_* over OPENPI_* and overrides inherited OPENPI_DATA_DIR', () => {
+  it('reads COCA_* only and ignores legacy OPENPI_* lookup vars while overriding inherited OPENPI_DATA_DIR', () => {
     const env: NodeJS.ProcessEnv = {
       COCA_DATA_DIR: '/coca',
       OPENPI_DATA_DIR: '/openpi',
@@ -73,20 +73,14 @@ describe('daemon/envVars & dual COCA/OPENPI security', () => {
       OPENPI_CONTROL_SOCKET: '/tmp/openpi.sock',
       OPENPI_RELEASE_CHANNEL: 'beta',
     }
-    expect(readDataDirEnv(legacy)).toBe('/openpi')
-    expect(readKeyFileEnv(legacy)).toEqual({ source: 'OPENPI_KEY_FILE', filePath: '/openpi.key' })
-    expect(readMasterKeyEnvMeta(legacy)).toEqual({
-      source: 'OPENPI_MASTER_KEY',
-      value: 'openpi-val',
-    })
-    expect(readControlSocketEnv(legacy)).toEqual({
-      source: 'OPENPI_CONTROL_SOCKET',
-      value: '/tmp/openpi.sock',
-    })
-    expect(readReleaseChannelEnv(legacy)).toBe('beta')
+    expect(readDataDirEnv(legacy)).toBeUndefined()
+    expect(readKeyFileEnv(legacy)).toBeNull()
+    expect(readMasterKeyEnvMeta(legacy)).toBeNull()
+    expect(readControlSocketEnv(legacy)).toBeNull()
+    expect(readReleaseChannelEnv(legacy)).toBeUndefined()
   })
 
-  it('erases BOTH COCA_* and OPENPI_* secret vars unconditionally', () => {
+  it('erases BOTH COCA_* and OPENPI_* secret vars unconditionally without returning legacy values', () => {
     const masterKeyHex = randomBytes(32).toString('hex')
     const keyEnv: NodeJS.ProcessEnv = {
       COCA_MASTER_KEY: masterKeyHex,
@@ -96,6 +90,12 @@ describe('daemon/envVars & dual COCA/OPENPI security', () => {
     expect('COCA_MASTER_KEY' in keyEnv).toBe(false)
     expect('OPENPI_MASTER_KEY' in keyEnv).toBe(false)
 
+    const legacyOnlyKeyEnv: NodeJS.ProcessEnv = {
+      OPENPI_MASTER_KEY: masterKeyHex,
+    }
+    expect(takeMasterKeyEnv(legacyOnlyKeyEnv)).toBeUndefined()
+    expect('OPENPI_MASTER_KEY' in legacyOnlyKeyEnv).toBe(false)
+
     const passEnv: NodeJS.ProcessEnv = {
       COCA_BACKUP_PASSPHRASE: 'new-passphrase-value',
       OPENPI_BACKUP_PASSPHRASE: 'old-passphrase-value',
@@ -103,6 +103,12 @@ describe('daemon/envVars & dual COCA/OPENPI security', () => {
     expect(takeBackupPassphraseEnv(passEnv)).toBe('new-passphrase-value')
     expect('COCA_BACKUP_PASSPHRASE' in passEnv).toBe(false)
     expect('OPENPI_BACKUP_PASSPHRASE' in passEnv).toBe(false)
+
+    const legacyOnlyPassEnv: NodeJS.ProcessEnv = {
+      OPENPI_BACKUP_PASSPHRASE: 'old-passphrase-value',
+    }
+    expect(takeBackupPassphraseEnv(legacyOnlyPassEnv)).toBeUndefined()
+    expect('OPENPI_BACKUP_PASSPHRASE' in legacyOnlyPassEnv).toBe(false)
 
     const cipherEnv: NodeJS.ProcessEnv = {
       COCA_MASTER_KEY: 'invalid-still-erased',
@@ -113,11 +119,11 @@ describe('daemon/envVars & dual COCA/OPENPI security', () => {
     expect('OPENPI_MASTER_KEY' in cipherEnv).toBe(false)
   })
 
-  it('resolves CREDENTIALS_DIRECTORY/coca-master-key with fallback to openpi-master-key', () => {
+  it('resolves CREDENTIALS_DIRECTORY/coca-master-key only (ignores legacy openpi-master-key)', () => {
     const credsDir = makeDir('coca-creds-')
     const legacyKey = path.join(credsDir, 'openpi-master-key')
     fs.writeFileSync(legacyKey, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 })
-    expect(resolveCredentialsDirKeyFile({ CREDENTIALS_DIRECTORY: credsDir })).toBe(legacyKey)
+    expect(resolveCredentialsDirKeyFile({ CREDENTIALS_DIRECTORY: credsDir })).toBeNull()
 
     const cocaKey = path.join(credsDir, 'coca-master-key')
     fs.writeFileSync(cocaKey, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 })
@@ -166,7 +172,7 @@ describe('daemon/envVars & dual COCA/OPENPI security', () => {
 
     expect(checkProtectedPath(path.join(legacyDaemon, 'master.key'))?.level).toBe('hard')
     expect(checkProtectedPath(path.join(legacyApp, 'master.key'))?.level).toBe('hard')
-    expect(checkProtectedPath(path.join(active, 'openpi.sqlite'))?.level).toBe('hard')
+    expect(checkProtectedPath(path.join(active, 'coca.sqlite'))?.level).toBe('hard')
 
     const profile = buildMacosSeatbeltProfile({
       workspacePath: ws,

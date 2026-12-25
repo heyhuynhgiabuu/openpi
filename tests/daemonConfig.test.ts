@@ -112,13 +112,13 @@ describe('daemon/daemonConfig', () => {
     expect(() => applyDaemonConfigSet({}, 'trustProxy', 'maybe')).toThrow(/boolean/)
   })
 
-  it('resolves keyFile precedence: env OPENPI_KEY_FILE > CREDENTIALS_DIRECTORY > config keyFile > OPENPI_MASTER_KEY', () => {
+  it('resolves keyFile precedence: env COCA_KEY_FILE > CREDENTIALS_DIRECTORY > config keyFile > COCA_MASTER_KEY', () => {
     const dir = makeDir()
     const envKeyPath = path.join(dir, 'env.key')
     const cfgKeyPath = path.join(dir, 'cfg.key')
     const credsDir = path.join(dir, 'creds')
     fs.mkdirSync(credsDir, { mode: 0o700 })
-    const credKeyPath = path.join(credsDir, 'openpi-master-key')
+    const credKeyPath = path.join(credsDir, 'coca-master-key')
     writeKey(envKeyPath)
     writeKey(cfgKeyPath)
     writeKey(credKeyPath)
@@ -126,25 +126,25 @@ describe('daemon/daemonConfig', () => {
 
     expect(
       loadHeadlessCredentialCipher({
-        env: { OPENPI_KEY_FILE: envKeyPath, OPENPI_MASTER_KEY: inlineKey },
+        env: { COCA_KEY_FILE: envKeyPath, COCA_MASTER_KEY: inlineKey },
         keyFile: cfgKeyPath,
       }).source
     ).toBe('key_file')
     expect(
       loadHeadlessCredentialCipher({
-        env: { CREDENTIALS_DIRECTORY: credsDir, OPENPI_MASTER_KEY: inlineKey },
+        env: { CREDENTIALS_DIRECTORY: credsDir, COCA_MASTER_KEY: inlineKey },
         keyFile: cfgKeyPath,
       }).source
     ).toBe('credentials_dir')
     expect(
       loadHeadlessCredentialCipher({
-        env: { OPENPI_MASTER_KEY: inlineKey },
+        env: { COCA_MASTER_KEY: inlineKey },
         keyFile: cfgKeyPath,
       }).source
     ).toBe('key_file')
     expect(
       loadHeadlessCredentialCipher({
-        env: { OPENPI_MASTER_KEY: inlineKey },
+        env: { COCA_MASTER_KEY: inlineKey },
       }).source
     ).toBe('env')
     expect(loadHeadlessCredentialCipher({ env: {} }).source).toBe('unavailable')

@@ -124,7 +124,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
   )
   let stageCreated = false
   try {
-    const srcDbPath = path.join(dataDir, 'openpi.sqlite')
+    const srcDbPath = path.join(dataDir, 'coca.sqlite')
     if (!isRegularContainedFile(srcDbPath, realDataRoot)) {
       throw new Error(`Coca database not found at ${srcDbPath}`)
     }
@@ -140,7 +140,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
     chmodPrivate(stageDir, 0o700, platform)
 
     const stagedFiles: string[] = []
-    const stageDbPath = path.join(stageDir, 'openpi.sqlite')
+    const stageDbPath = path.join(stageDir, 'coca.sqlite')
     const db = new DatabaseSync(srcDbPath, { readOnly: true, timeout: 5_000 })
     try {
       await sqliteBackup(db, stageDbPath)
@@ -148,7 +148,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
       db.close()
     }
     chmodPrivate(stageDbPath, 0o600, platform)
-    stagedFiles.push('openpi.sqlite')
+    stagedFiles.push('coca.sqlite')
 
     for (const fileName of OPTIONAL_CONFIG_FILES) {
       const src = path.join(dataDir, fileName)
@@ -185,7 +185,7 @@ export async function createBackup(options: CreateBackupOptions): Promise<Backup
     const manifest: BackupManifest = {
       version: BACKUP_MANIFEST_VERSION,
       createdAt: new Date(now()).toISOString(),
-      openpiVersion: options.version,
+      cocaVersion: options.version,
       includes: { key: includeKey },
       keyLocation: keySource.location,
       files,

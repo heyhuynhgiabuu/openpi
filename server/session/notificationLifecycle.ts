@@ -6,7 +6,7 @@ import {
 import { deleteNotificationRowsBySessionPaths } from './notificationStore'
 
 /**
- * Durable lifecycle state and inbox rows share openpi.sqlite, so archive/delete
+ * Durable lifecycle state and inbox rows share coca.sqlite, so archive/delete
  * commits them atomically. A notification-store failure rolls back the session
  * mutation instead of exposing a live-session/ghost-row mismatch.
  */

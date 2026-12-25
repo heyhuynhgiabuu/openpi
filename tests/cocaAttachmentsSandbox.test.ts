@@ -31,7 +31,7 @@ afterEach(() => {
 
 describe('per-conversation attachment sandbox and policy carve-out', () => {
   it.skipIf(process.platform !== 'darwin')(
-    'allows read on conv-1 while denying write, conv-2, and openpi.sqlite',
+    'allows read on conv-1 while denying write, conv-2, and coca.sqlite',
     () => {
       const base = makeTempDir('coca-att-sbx-')
       const dataDir = path.join(base, 'data')
@@ -43,7 +43,7 @@ describe('per-conversation attachment sandbox and policy carve-out', () => {
       fs.mkdirSync(conv2, { recursive: true })
       const f1 = path.join(conv1, 'aaaaaaaaaaaaaaaa-note.txt')
       const f2 = path.join(conv2, 'bbbbbbbbbbbbbbbb-other.txt')
-      const sqlite = path.join(dataDir, 'openpi.sqlite')
+      const sqlite = path.join(dataDir, 'coca.sqlite')
       fs.writeFileSync(f1, 'CONV1_OK')
       fs.writeFileSync(f2, 'CONV2_SECRET')
       fs.writeFileSync(sqlite, 'DB_SECRET')

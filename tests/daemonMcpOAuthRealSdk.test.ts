@@ -119,7 +119,7 @@ describe('daemon async MCP OAuth real SDK loopback integration', () => {
         },
       })
     )
-    const unifiedDb: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+    const unifiedDb: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
     const sessionIndex = await SessionIndexStore.open(unifiedDb.db)
     const store = await McpOAuthStore.open(unifiedDb.db, makeCipher())
     const manager = new McpOAuthManager(store)

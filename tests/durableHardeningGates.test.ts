@@ -109,7 +109,7 @@ describe('durableHardeningGates — volatile ask attribution & policy hardening'
     ])
     const reader = {
       snapshot: vi.fn(async (token: { definition?: { kind?: string } }, id: number) =>
-        token.definition?.kind === 'openpi.policy.conversation'
+        token.definition?.kind === 'coca.policy.conversation'
           ? snapshots.get(Number(id))
           : undefined
       ),

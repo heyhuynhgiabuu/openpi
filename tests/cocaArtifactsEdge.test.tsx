@@ -143,7 +143,7 @@ describe('coca.artifact R2 regression checks', () => {
 
   it('rejects mismatched Host, controlEnabled=false writes, and cross-conversation artifact access', async () => {
     const dir = makeTempDir('coca-art-auth-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const devices = await RemoteDeviceStore.open(db.db)
     const auth = new RemoteAuth(devices)
     const fileSessions = new FileSessionStore()
@@ -223,7 +223,7 @@ describe('coca.artifact R2 regression checks', () => {
       },
     })
     try {
-      const cookie = `openpi_file_session=${fileSessions.mint(paired.device.id).token}`
+      const cookie = `coca_file_session=${fileSessions.mint(paired.device.id).token}`
       expect(
         (await fetch(`http://127.0.0.1:${server.port}${art.url}`, { headers: { cookie } })).status
       ).toBe(404)

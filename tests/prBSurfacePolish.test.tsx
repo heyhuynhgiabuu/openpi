@@ -14,7 +14,7 @@ function makeSubagent(
 ): OpenPiSubagentNode {
   return {
     taskId: index + 1,
-    kind: 'openpi.subagent.run',
+    kind: 'coca.subagent.run',
     conversationId: 10,
     childConversationIds: [100 + index],
     status: 'sleeping',

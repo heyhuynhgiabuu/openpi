@@ -18,7 +18,7 @@ export interface WorktreeOptions {
   baseBranch: string
   /** Full path where the worktree will be created. */
   worktreePath: string
-  /** Optional branch name to create (defaults to `openpi/<shortId>`). */
+  /** Optional branch name to create (defaults to `coca/<shortId>`). */
   branchName?: string
 }
 
@@ -35,7 +35,7 @@ export interface RemoveWorktreeResult {
 /** Generate a readable Git branch name for a managed worktree. */
 export function generateWorktreeBranchName(threadId: string): string {
   const clean = threadId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 8) || 'wt'
-  return `openpi/${clean}`
+  return `coca/${clean}`
 }
 
 /**
@@ -114,10 +114,10 @@ export function isWorktree(dir: string): boolean {
   return fs.statSync(gitPath).isDirectory() || fs.statSync(gitPath).isFile()
 }
 
-/** Get the default directory where OpenPi stores managed worktrees. */
+/** Get the default directory where Coca stores managed worktrees (strictly outside COCA_DATA_DIR). */
 export function getWorktreeStoreDir(): string {
   const home = process.env.HOME || process.env.USERPROFILE || ''
-  return path.join(home, '.openpi', 'worktrees')
+  return path.join(home, '.coca-worktrees')
 }
 
 /** Generate a unique worktree path for a thread. */

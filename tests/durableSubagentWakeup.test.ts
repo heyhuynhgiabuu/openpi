@@ -107,21 +107,21 @@ describe('background subagent Option A parent wakeup & multi-turn settlement', (
         .poll(
           async () => {
             const snap = await harness.getConversationSnapshot(conversationId, meta)
-            return snap.entries.filter((e) => e.kind === 'openpi.subagent.settled').length
+            return snap.entries.filter((e) => e.kind === 'coca.subagent.settled').length
           },
           { timeout: 5_000 }
         )
         .toBeGreaterThanOrEqual(3)
 
       const snap = await harness.getConversationSnapshot(conversationId, meta)
-      const settledEntries = snap.entries.filter((e) => e.kind === 'openpi.subagent.settled')
+      const settledEntries = snap.entries.filter((e) => e.kind === 'coca.subagent.settled')
       expect(settledEntries.length).toBeGreaterThanOrEqual(3)
       expect(settledEntries.every((e) => e.role === 'user')).toBe(true)
       // Parent must have been woken automatically with the subagent's result.
       expect(parentSawWakeTexts.length).toBeGreaterThanOrEqual(1)
       expect(parentSawWakeTexts.some((t) => t.includes('child-answer-1'))).toBe(true)
 
-      // Legacy model-less `openpi.subagent.settled` entry also renders (never silently dropped).
+      // Legacy model-less `coca.subagent.settled` entry also renders (never silently dropped).
       const raw = settledEntries[0]
       const projected = projectEntryRecord({
         id: 1 as never,

@@ -11,14 +11,14 @@ import {
 } from './policyWebEval'
 
 /**
- * First-party `openpi.web` durable extension (docs/decisions/2026-12-20-web-tools.md):
+ * First-party `coca.web` durable extension (docs/decisions/2026-12-20-web-tools.md):
  * - `web_fetch` is always registered (zero-config, SSRF-pinned, bounded HTML→Markdown).
  * - `web_search` is registered only when a BYOK search provider is configured.
  * Non-deferred (`callers: ['model']`, `replay: 'safe'`) per docs/decisions/2026-12-20-web-tools.md
  * so web lookup stays directly available without an extra discovery turn.
  */
 
-export const WEB_TOOLS_EXTENSION = 'openpi.web'
+export const WEB_TOOLS_EXTENSION = 'coca.web'
 
 export interface WebSearchCallOptions {
   maxResults?: number

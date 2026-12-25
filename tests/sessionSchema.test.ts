@@ -1,7 +1,7 @@
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ADDITIVE_COLUMNS, runMigrations } from '../server/session/sessionMigration'
+import { runMigrations } from '../server/session/sessionMigration'
 import { NOTIFICATION_COLUMNS } from './helpers/notificationSchema'
 import { addedColumn, schemaProbe } from './helpers/sessionDb'
 import {
@@ -141,44 +141,5 @@ describe('session index schema', () => {
       )
     ).map((row) => row.name)
     expect(all).toEqual(EXPECTED_INDEXES.map(([name]) => name).sort())
-  })
-})
-
-describe('ADDITIVE_COLUMNS', () => {
-  it('lists exactly the columns later builds added', () => {
-    // Literals on purpose: this is the set of columns an older database is
-    // missing, so an entry dropped from the list strands that column forever.
-    expect(ADDITIVE_COLUMNS.map(([table, clause]) => `${table}.${addedColumn(clause)}`)).toEqual([
-      'sessions.last_model',
-      'sessions.file_mtime',
-      'sessions.usage_index_version',
-      'sessions.durable_conversation_id',
-      'sessions.root_conversation_id',
-      'sessions.owner_task_id',
-      'sessions.archived_at',
-      'sessions.deleted_at',
-      'sessions.imported_from_jsonl',
-      'sessions.is_branch_head',
-      'session_entries.input_tokens',
-      'session_entries.output_tokens',
-      'session_entries.cache_read_tokens',
-      'session_entries.cache_write_tokens',
-      'session_entries.total_tokens',
-      'session_entries.duration_ms',
-      'session_entries.cost',
-      'session_entries.model',
-      'session_entries.provider',
-      'workspaces.trusted_at',
-      'workspaces.trusted_manifest_json',
-      'workspaces.remote_target_id',
-      'workspaces.remote_cwd',
-    ])
-  })
-
-  it('names only columns the create-table statements also declare', async () => {
-    const { columnNames } = schemaProbe(db)
-    for (const [table, clause] of ADDITIVE_COLUMNS) {
-      expect(await columnNames(table)).toContain(addedColumn(clause))
-    }
   })
 })

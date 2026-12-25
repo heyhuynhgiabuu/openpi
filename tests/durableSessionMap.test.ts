@@ -141,7 +141,7 @@ describe('durable session map multi-branch persistence across restarts', () => {
   it('hydrates sibling branches across restart, hides old branch heads, and isolates forks', async () => {
     const dir = fs.realpathSync.native(makeTempDir('openpi-durable-map-'))
     const workspace = fs.realpathSync.native(makeTempDir('openpi-ws-'))
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const faux = fauxProvider()
     faux.setResponses([
       fauxAssistantMessage('answer one'),

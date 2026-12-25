@@ -172,10 +172,15 @@ describe('keyFile & loadHeadlessCredentialCipher', () => {
     }
   })
 
-  it('deletes OPENPI_MASTER_KEY immediately even when malformed or shadowed by OPENPI_KEY_FILE', () => {
-    const badEnv: NodeJS.ProcessEnv = { OPENPI_MASTER_KEY: 'malformed-secret' }
+  it('deletes COCA_MASTER_KEY and OPENPI_MASTER_KEY immediately even when malformed or shadowed by COCA_KEY_FILE', () => {
+    const badEnv: NodeJS.ProcessEnv = { COCA_MASTER_KEY: 'malformed-secret' }
     expect(() => loadHeadlessCredentialCipher({ env: badEnv, platform: 'linux' })).toThrow()
-    expect(badEnv.OPENPI_MASTER_KEY).toBeUndefined()
+    expect(badEnv.COCA_MASTER_KEY).toBeUndefined()
+
+    const legacyEnv: NodeJS.ProcessEnv = { OPENPI_MASTER_KEY: randomBytes(32).toString('hex') }
+    const legacyLoaded = loadHeadlessCredentialCipher({ env: legacyEnv, platform: 'linux' })
+    expect(legacyLoaded.source).toBe('unavailable')
+    expect(legacyEnv.OPENPI_MASTER_KEY).toBeUndefined()
 
     const dir = makeTempDir()
     const key = randomBytes(32)
@@ -183,21 +188,23 @@ describe('keyFile & loadHeadlessCredentialCipher', () => {
     writeFileSync(keyFile, key.toString('hex'), { mode: 0o600 })
     chmodSync(keyFile, 0o600)
     const shadowedEnv: NodeJS.ProcessEnv = {
-      OPENPI_KEY_FILE: keyFile,
+      COCA_KEY_FILE: keyFile,
+      COCA_MASTER_KEY: randomBytes(32).toString('hex'),
       OPENPI_MASTER_KEY: randomBytes(32).toString('hex'),
     }
     const loaded = loadHeadlessCredentialCipher({ env: shadowedEnv, platform: process.platform })
     expect(loaded.source).toBe('key_file')
+    expect(shadowedEnv.COCA_MASTER_KEY).toBeUndefined()
     expect(shadowedEnv.OPENPI_MASTER_KEY).toBeUndefined()
 
     const empty = loadHeadlessCredentialCipher({ env: {}, platform: 'linux' })
     expect(empty.source).toBe('unavailable')
   })
 
-  it('loads from CREDENTIALS_DIRECTORY/openpi-master-key when present', () => {
+  it('loads from CREDENTIALS_DIRECTORY/coca-master-key when present', () => {
     const dir = makeTempDir()
     const key = randomBytes(32)
-    const credPath = path.join(dir, 'openpi-master-key')
+    const credPath = path.join(dir, 'coca-master-key')
     writeFileSync(credPath, key.toString('base64'), { mode: 0o600 })
     chmodSync(credPath, 0o600)
     const loaded = loadHeadlessCredentialCipher({

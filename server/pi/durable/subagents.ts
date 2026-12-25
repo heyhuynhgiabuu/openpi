@@ -68,7 +68,7 @@ const runParams = obj({
 const runOutput = obj({ status: str(), conversationId: num(), answer: str(), data: opt(unknown()) })
 
 /**
- * Native Durable subagents extension (`openpi.subagents`):
+ * Native Durable subagents extension (`coca.subagents`):
  * - `subagent`: foreground task-owned child conversation (aborts bottom-up with parent).
  * - `subagent_spawn` / `subagent_message` / `subagent_stop` / `subagent_list`: persistent
  *   background subagents anchored on a `{ background: true }` task boundary.

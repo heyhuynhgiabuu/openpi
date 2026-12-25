@@ -7,7 +7,7 @@ import {
 } from '../src/lib/themeApply'
 import { resetThemeDocument, stubBrowserComputedStyle } from './helpers/themeFixture'
 
-const STORAGE_KEY = 'openpi-active-theme-vars'
+const STORAGE_KEY = 'coca-active-theme-vars'
 
 /** A three-token palette: enough to fill the canvas vars and nothing else. */
 const sparse = {

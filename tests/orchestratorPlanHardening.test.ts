@@ -50,7 +50,7 @@ afterEach(() => {
 describe('Orchestrator plan-mode security hardening', () => {
   it('gates MCP tools behind confirmation in Plan mode before YOLO, saved grants, and allow rules', async () => {
     const dir = makeTempDir('openpi-orch-mcp-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

@@ -18,7 +18,7 @@ const dirs: string[] = []
 function makeTempDbPath(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-sqlite-durability-'))
   dirs.push(dir)
-  return path.join(dir, 'openpi.sqlite')
+  return path.join(dir, 'coca.sqlite')
 }
 
 afterEach(() => {

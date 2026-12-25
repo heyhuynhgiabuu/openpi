@@ -65,10 +65,10 @@ afterEach(() => {
   }
 })
 
-describe('openpi.web TOCTOU & recovery guards', () => {
+describe('coca.web TOCTOU & recovery guards', () => {
   it('re-parks on Strict provider swap, rejects Window B swap, and enforces hard rules on direct searchWeb recovery', async () => {
     const dir = makeTempDir('openpi-web-toctou-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const index = await SessionIndexStore.open(unified.db)
     const permStore = await openPermissionStore(unified.db, index)
     await permStore.setDefaultMode('local', 'strict')

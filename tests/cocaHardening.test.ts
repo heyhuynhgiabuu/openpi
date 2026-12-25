@@ -77,12 +77,12 @@ function makeFakeExecutionEnv(
 }
 
 describe('v0.12.1 Coca hardening (fail-closed, executeBash, CF Access sub)', () => {
-  it('honors Linux bwrap fail-closed opt-in including empty COCA override fallback', async () => {
+  it('honors Linux bwrap fail-closed opt-in via COCA_SANDBOX_FAIL_CLOSED only', async () => {
     expect(readSandboxFailClosed({})).toBe(false)
     expect(readSandboxFailClosed({ COCA_SANDBOX_FAIL_CLOSED: '1' })).toBe(true)
     expect(
       readSandboxFailClosed({ COCA_SANDBOX_FAIL_CLOSED: '', OPENPI_SANDBOX_FAIL_CLOSED: 'true' })
-    ).toBe(true)
+    ).toBe(false)
     expect(
       readSandboxFailClosed({ COCA_SANDBOX_FAIL_CLOSED: '0', OPENPI_SANDBOX_FAIL_CLOSED: '1' })
     ).toBe(false)
@@ -171,7 +171,7 @@ describe('v0.12.1 Coca hardening (fail-closed, executeBash, CF Access sub)', () 
       // SAFETY: test exercises only `snapshot`.
       const fakeHarness = {
         snapshot: async (doc: { definition: { kind: string } }) =>
-          doc.definition.kind === 'openpi.orchestrator.state'
+          doc.definition.kind === 'coca.orchestrator.state'
             ? {
                 enabled: true,
                 phase,
@@ -246,7 +246,7 @@ describe('v0.12.1 Coca hardening (fail-closed, executeBash, CF Access sub)', () 
     })
 
     const dir = makeTempDir('coca-cf-http-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const devices = await RemoteDeviceStore.open(db.db)
     const auth = new RemoteAuth(devices)
     const pair = auth.beginPairing()

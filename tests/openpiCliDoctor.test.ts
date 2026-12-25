@@ -56,7 +56,7 @@ describe('openpi CLI doctor and shim safety', () => {
 
     const credsDir = path.join(dir, 'creds')
     fs.mkdirSync(credsDir, { mode: 0o700 })
-    const credKey = path.join(credsDir, 'openpi-master-key')
+    const credKey = path.join(credsDir, 'coca-master-key')
     fs.symlinkSync(path.join(dir, 'missing.key'), credKey)
     const okData = makeDir('openpi-doc-ok-')
     const pathsOut: string[] = []
@@ -82,7 +82,7 @@ describe('openpi CLI doctor and shim safety', () => {
       )?.status
     ).toBe('fail')
 
-    // Empty 0600 file and invalid OPENPI_MASTER_KEY both fail doctor.
+    // Empty 0600 file and invalid COCA_MASTER_KEY both fail doctor.
     fs.unlinkSync(credKey)
     const badKey = path.join(okData, 'empty.key')
     fs.writeFileSync(badKey, '', { mode: 0o600 })
@@ -91,7 +91,7 @@ describe('openpi CLI doctor and shim safety', () => {
     expect(
       await runDoctorCommand(['--data-dir', okData, '--json'], {
         repoRoot: REPO_ROOT,
-        env: { HOME: dir, OPENPI_KEY_FILE: badKey },
+        env: { HOME: dir, COCA_KEY_FILE: badKey },
         nodeVersion: 'v22.19.0',
         stdout: (line) => badFileOut.push(line),
       })
@@ -100,7 +100,7 @@ describe('openpi CLI doctor and shim safety', () => {
     expect(
       await runDoctorCommand(['--data-dir', okData, '--json'], {
         repoRoot: REPO_ROOT,
-        env: { HOME: dir, OPENPI_MASTER_KEY: 'not-a-valid-32-byte-key' },
+        env: { HOME: dir, COCA_MASTER_KEY: 'not-a-valid-32-byte-key' },
         nodeVersion: 'v22.19.0',
         stdout: (line) => badEnvOut.push(line),
       })
@@ -140,47 +140,28 @@ describe('openpi CLI doctor and shim safety', () => {
     }
   })
 
-  it('install-cli-shim installs coca, leaves legacy openpi untouched without --legacy-alias, and replaces symlinks safely', () => {
+  it('install-cli-shim installs coca and replaces existing symlinks safely', () => {
     if (process.platform === 'win32') return
-    const binDir = makeDir('openpi-shim-')
+    const binDir = makeDir('coca-shim-')
     const targetFile = path.join(binDir, 'original-target')
     fs.writeFileSync(targetFile, 'do-not-clobber\n', { mode: 0o755 })
     const cocaShim = path.join(binDir, 'coca')
-    const legacyShim = path.join(binDir, 'openpi')
-    fs.symlinkSync(targetFile, legacyShim)
+    fs.symlinkSync(targetFile, cocaShim)
     const script = path.join(REPO_ROOT, 'scripts', 'install-cli-shim.mjs')
-    const hasCliBundle = fs.existsSync(path.join(REPO_ROOT, 'out', 'cli', 'index.js'))
 
-    // Without --legacy-alias, installs coca and leaves legacy openpi symlink untouched.
-    // CI runs tests before `npm run build`, so pass --force only when out/cli/index.js is absent.
-    const primaryArgs = hasCliBundle
-      ? [script, '--bin-dir', binDir]
-      : [script, '--bin-dir', binDir, '--force']
-    const primaryOnly = spawnSync(process.execPath, primaryArgs, {
-      encoding: 'utf8',
-    })
-    expect(primaryOnly.status).toBe(0)
-    expect(fs.existsSync(cocaShim)).toBe(true)
-    expect(fs.lstatSync(legacyShim).isSymbolicLink()).toBe(true)
-    expect(fs.readFileSync(targetFile, 'utf8')).toBe('do-not-clobber\n')
-    expect(primaryOnly.stdout).toContain('left untouched')
-
-    // With --legacy-alias without --force, refuses overwrite.
-    const denied = spawnSync(process.execPath, [script, '--bin-dir', binDir, '--legacy-alias'], {
+    // Without --force, refuses to overwrite an existing symlink.
+    const denied = spawnSync(process.execPath, [script, '--bin-dir', binDir], {
       encoding: 'utf8',
     })
     expect(denied.status).toBe(1)
     expect(fs.readFileSync(targetFile, 'utf8')).toBe('do-not-clobber\n')
 
-    // With --legacy-alias --force, atomically replaces both without touching symlink target.
-    const forced = spawnSync(
-      process.execPath,
-      [script, '--bin-dir', binDir, '--legacy-alias', '--force'],
-      { encoding: 'utf8' }
-    )
+    // With --force, atomically replaces the symlink without touching its target.
+    const forced = spawnSync(process.execPath, [script, '--bin-dir', binDir, '--force'], {
+      encoding: 'utf8',
+    })
     expect(forced.status).toBe(0)
     expect(fs.lstatSync(cocaShim).isSymbolicLink()).toBe(false)
-    expect(fs.lstatSync(legacyShim).isSymbolicLink()).toBe(false)
     expect(fs.readFileSync(targetFile, 'utf8')).toBe('do-not-clobber\n')
   })
 })

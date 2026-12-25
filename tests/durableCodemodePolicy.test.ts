@@ -68,7 +68,7 @@ async function openWithPolicy(options: {
   const registry = createRegistry()
   registry.install(
     defineExtension({
-      name: 'openpi.policy',
+      name: 'coca.policy',
       hooks: [
         hook(ToolTask, policyToolHooks({ workspacePath: options.workspace, ask: options.ask })),
       ],

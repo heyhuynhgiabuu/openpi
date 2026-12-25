@@ -93,7 +93,7 @@ describe('coca universal per-conversation attachments', () => {
     const dir = makeTempDir('coca-att-http-')
     const dataDir = path.join(dir, 'data')
     fs.mkdirSync(dataDir, { recursive: true })
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const devices = await RemoteDeviceStore.open(db.db)
     const auth = new RemoteAuth(devices)
     const fileSessions = new FileSessionStore()
@@ -217,7 +217,7 @@ describe('coca universal per-conversation attachments', () => {
       ).json()) as { ok: true; attachment: { id: string; url: string } }
       expect(pdfPut.ok).toBe(true)
 
-      const cookie = `openpi_file_session=${fileSessions.mint(paired.device.id).token}`
+      const cookie = `coca_file_session=${fileSessions.mint(paired.device.id).token}`
       // Unauthenticated GET fails 401.
       expect((await fetch(`${origin}${pdfPut.attachment.url}`)).status).toBe(401)
       // Range 206 on PDF succeeds with strict CSP.

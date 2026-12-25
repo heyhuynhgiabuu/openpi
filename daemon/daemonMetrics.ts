@@ -45,8 +45,8 @@ export async function collectDaemonMetrics(
   const elu = readElu()
   const mem = options.memoryUsage ?? process.memoryUsage()
   const [sqliteBytes, sqliteWalBytes, logBytes] = await Promise.all([
-    safeRegularFileSize(path.join(options.dataDir, 'openpi.sqlite')),
-    safeRegularFileSize(path.join(options.dataDir, 'openpi.sqlite-wal')),
+    safeRegularFileSize(path.join(options.dataDir, 'coca.sqlite')),
+    safeRegularFileSize(path.join(options.dataDir, 'coca.sqlite-wal')),
     safeRegularFileSize(path.join(options.dataDir, 'daemon.log')),
   ])
   return {

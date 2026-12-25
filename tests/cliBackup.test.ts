@@ -32,7 +32,7 @@ function writePrivate(filePath: string, content: string): void {
 
 function seedDataDir(keyHex: string, externalKeyPath?: string): string {
   const dataDir = makeDir('openpi-data-')
-  const db = new DatabaseSync(path.join(dataDir, 'openpi.sqlite'))
+  const db = new DatabaseSync(path.join(dataDir, 'coca.sqlite'))
   db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);')
   db.prepare('INSERT INTO items (name) VALUES (?)').run('hello-backup')
   db.close()
@@ -71,7 +71,7 @@ describe('openpi backup & restore', () => {
 
     const created = await createBackup({ dataDir, destDir, version: '0.11.1' })
     const fileNames = created.manifest.files.map((f) => f.path)
-    expect(fileNames).toEqual(['daemon.json', 'openpi.sqlite', 'ssh_known_hosts'])
+    expect(fileNames).toEqual(['coca.sqlite', 'daemon.json', 'ssh_known_hosts'])
     expect(created.manifest.includes.key).toBe(false)
     expect(created.manifest.keyLocation).toBe('in_data_dir')
     expect(fs.existsSync(path.join(destDir, 'local-attach.token'))).toBe(false)
@@ -86,13 +86,13 @@ describe('openpi backup & restore', () => {
       'example.com'
     )
 
-    const db = new DatabaseSync(path.join(targetDir, 'openpi.sqlite'), { readOnly: true })
+    const db = new DatabaseSync(path.join(targetDir, 'coca.sqlite'), { readOnly: true })
     const row = db.prepare('SELECT name FROM items WHERE id = 1').get() as { name: string }
     db.close()
     expect(row.name).toBe('hello-backup')
     if (process.platform !== 'win32') {
       expect(fs.statSync(targetDir).mode & 0o777).toBe(0o700)
-      expect(fs.statSync(path.join(targetDir, 'openpi.sqlite')).mode & 0o777).toBe(0o600)
+      expect(fs.statSync(path.join(targetDir, 'coca.sqlite')).mode & 0o777).toBe(0o600)
     }
   })
 
@@ -128,7 +128,7 @@ describe('openpi backup & restore', () => {
     const destDir = path.join(makeDir(), 'snap-enc')
     const targetDir = path.join(makeDir(), 'restored-enc')
 
-    const backupEnv: NodeJS.ProcessEnv = { OPENPI_BACKUP_PASSPHRASE: 'correct-horse-battery' }
+    const backupEnv: NodeJS.ProcessEnv = { COCA_BACKUP_PASSPHRASE: 'correct-horse-battery' }
     expect(
       await runBackupCommand(['--data-dir', dataDir, '--include-key', '--json', destDir], {
         version: '0.11.1',
@@ -136,7 +136,7 @@ describe('openpi backup & restore', () => {
         stdout: () => {},
       })
     ).toBe(0)
-    expect(backupEnv.OPENPI_BACKUP_PASSPHRASE).toBeUndefined()
+    expect(backupEnv.COCA_BACKUP_PASSPHRASE).toBeUndefined()
     expect(readAndValidateManifest(destDir).keyLocation).toBe('external')
 
     // Wrong passphrase must fail BEFORE creating or mutating targetDir.
@@ -152,7 +152,7 @@ describe('openpi backup & restore', () => {
 
     // External key restores inside <targetDir>/master.key with notice (never writes to extKeyPath).
     fs.writeFileSync(extKeyPath, 'external-untouched\n')
-    const restoreEnv: NodeJS.ProcessEnv = { OPENPI_BACKUP_PASSPHRASE: 'correct-horse-battery' }
+    const restoreEnv: NodeJS.ProcessEnv = { COCA_BACKUP_PASSPHRASE: 'correct-horse-battery' }
     const out: string[] = []
     expect(
       await runRestoreCommand(['--data-dir', targetDir, '--json', destDir], {
@@ -161,7 +161,7 @@ describe('openpi backup & restore', () => {
         stdout: (line) => out.push(line),
       })
     ).toBe(0)
-    expect(restoreEnv.OPENPI_BACKUP_PASSPHRASE).toBeUndefined()
+    expect(restoreEnv.COCA_BACKUP_PASSPHRASE).toBeUndefined()
     expect(fs.readFileSync(extKeyPath, 'utf8')).toBe('external-untouched\n')
     expect(fs.readFileSync(path.join(targetDir, 'master.key'), 'utf8').trim()).toBe(keyHex)
     const parsed = JSON.parse(out[0] ?? '{}') as { notices: string[] }
@@ -192,8 +192,8 @@ describe('openpi backup & restore', () => {
     ).rejects.toThrow(/SHA-256 mismatch/)
     fs.writeFileSync(cfgPath, origCfg)
 
-    // Corrupt openpi.sqlite and update its digest in manifest to isolate PRAGMA quick_check failure.
-    const corruptDb = path.join(destDir, 'openpi.sqlite')
+    // Corrupt coca.sqlite and update its digest in manifest to isolate PRAGMA quick_check failure.
+    const corruptDb = path.join(destDir, 'coca.sqlite')
     const garbage = Buffer.from('not-a-sqlite-database-at-all')
     fs.writeFileSync(corruptDb, garbage)
     const { sha256File } = await import('../daemon/backupCrypto')
@@ -201,7 +201,7 @@ describe('openpi backup & restore', () => {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
       files: Array<{ path: string; sha256: string; bytes: number }>
     }
-    const dbEntry = manifest.files.find((f) => f.path === 'openpi.sqlite')
+    const dbEntry = manifest.files.find((f) => f.path === 'coca.sqlite')
     if (dbEntry) Object.assign(dbEntry, sha256File(corruptDb))
     fs.writeFileSync(manifestPath, JSON.stringify(manifest))
     await expect(
@@ -261,7 +261,7 @@ describe('openpi backup & restore', () => {
     })
     expect(res.preRestoreDir).toBeDefined()
     expect(res.preRestoreDir && fs.existsSync(path.join(res.preRestoreDir, 'keep.txt'))).toBe(true)
-    expect(fs.existsSync(path.join(targetDir, 'openpi.sqlite'))).toBe(true)
+    expect(fs.existsSync(path.join(targetDir, 'coca.sqlite'))).toBe(true)
   })
 
   it('prefers COCA_BACKUP_PASSPHRASE and erases both COCA and OPENPI passphrase env vars', async () => {

@@ -86,7 +86,7 @@ describe('projectSubagents reconciliation and legacy compatibility', () => {
 
     const base: OpenPiSubagentNode = {
       taskId: 1,
-      kind: 'openpi.subagent.foreground',
+      kind: 'coca.subagent.foreground',
       conversationId: 1,
       childConversationIds: [10],
       status: 'completed',
@@ -117,7 +117,7 @@ describe('projectSubagents reconciliation and legacy compatibility', () => {
   it('distills verbose legacy taskPreview prompts into concise Antigravity-style titles without mutating explicit titles', () => {
     const base: OpenPiSubagentNode = {
       taskId: 1,
-      kind: 'openpi.subagent.foreground',
+      kind: 'coca.subagent.foreground',
       conversationId: 1,
       childConversationIds: [10],
       status: 'completed',

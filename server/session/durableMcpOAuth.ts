@@ -10,7 +10,7 @@ import { WebSearchStore } from '../services/webSearchStore'
 import { runStartupAuthSync } from './durableAuthSync'
 import type { SessionIndexStore } from './sessionIndex'
 
-/** Lazy credential, startup auth sync, and desktop-only MCP OAuth host on `openpi.sqlite`. */
+/** Lazy credential, startup auth sync, and desktop-only MCP OAuth host on `coca.sqlite`. */
 export function createDurableAuthHosts(deps: {
   db: SqliteDatabase
   cipher: CredentialCipher

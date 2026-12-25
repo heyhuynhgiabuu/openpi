@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 export const MIN_BACKUP_PASSPHRASE_LENGTH = 12
 
-const KEY_AAD = Buffer.from('openpi-backup-key-v1', 'utf8')
+const KEY_AAD = Buffer.from('coca-backup-key-v1', 'utf8')
 const SCRYPT_N = 131_072
 const SCRYPT_R = 8
 const SCRYPT_P = 1

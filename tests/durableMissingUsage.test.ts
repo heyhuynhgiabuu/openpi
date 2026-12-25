@@ -72,7 +72,7 @@ describe('durable session imported without usage', () => {
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-no-usage-'))
     const agentDir = path.join(rootDir, 'agent')
     fs.mkdirSync(agentDir, { recursive: true })
-    unified = await openUnifiedDatabase(path.join(rootDir, 'openpi.sqlite'))
+    unified = await openUnifiedDatabase(path.join(rootDir, 'coca.sqlite'))
     host = createDurableMainHost({
       unifiedDb: unified,
       sessionIndex: await SessionIndexStore.open(unified.db),

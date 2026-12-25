@@ -109,7 +109,7 @@ export function buildSessionExportBundle(args: BuildSessionExportArgs): SessionE
   )
   const sessionId = readSessionHeaderId(sessionFile)
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '')
-  const dirName = `openpi-session-export-${sessionId ? sessionId.slice(0, 8) + '-' : ''}${stamp}`
+  const dirName = `coca-session-export-${sessionId ? sessionId.slice(0, 8) + '-' : ''}${stamp}`
   const outDir = path.join(outRoot, dirName)
   // Exclusive creation: an existing bundle (same second, same session) throws
   // instead of any file inside it ever being overwritten.

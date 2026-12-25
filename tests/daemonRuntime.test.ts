@@ -108,7 +108,7 @@ describe('daemon/runtime (in-process)', () => {
       controlEnabled: true,
       allowedOrigins: ['https://ui.openpi.test'],
       trustProxy: true,
-      env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+      env: { COCA_KEY_FILE: keyFile, HOME: dataDir },
     })
     activeDaemon = firstDaemon
 
@@ -117,7 +117,7 @@ describe('daemon/runtime (in-process)', () => {
       startOpenPiDaemon({
         dataDir,
         port: 0,
-        env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+        env: { COCA_KEY_FILE: keyFile, HOME: dataDir },
       })
     ).rejects.toThrow(DaemonLockConflictError)
 
@@ -135,7 +135,7 @@ describe('daemon/runtime (in-process)', () => {
       controlEnabled: true,
       allowedOrigins: ['https://ui.openpi.test'],
       trustProxy: true,
-      env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+      env: { COCA_KEY_FILE: keyFile, HOME: dataDir },
     })
     activeDaemon = daemon
 
@@ -228,7 +228,7 @@ describe('daemon/runtime (in-process)', () => {
       workspaces: [wsDir],
       allowedOrigins: ['https://ui.openpi.test'],
       trustProxy: true,
-      env: { OPENPI_KEY_FILE: keyFile, HOME: dataDir },
+      env: { COCA_KEY_FILE: keyFile, HOME: dataDir },
     })
     activeDaemon = daemon
 

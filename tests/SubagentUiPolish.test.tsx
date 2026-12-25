@@ -34,7 +34,7 @@ describe('Subagents Antigravity UI alignment', () => {
   it('hides SubagentsBar when idle with only completed foreground runs, and opens/closes popover on Escape when active', () => {
     const completedFg: OpenPiSubagentNode = {
       taskId: 1,
-      kind: 'openpi.subagent.foreground',
+      kind: 'coca.subagent.foreground',
       conversationId: 1,
       childConversationIds: [20],
       status: 'completed',

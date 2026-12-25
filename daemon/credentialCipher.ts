@@ -7,7 +7,7 @@ const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
 const IV_BYTES = 12
 const TAG_BYTES = 16
 const KEY_BYTES = 32
-const KEY_ID_HASH_DOMAIN = 'openpi-key-id:'
+const KEY_ID_HASH_DOMAIN = 'coca-key-id:'
 
 export interface KeyringEntry {
   readonly keyId: string

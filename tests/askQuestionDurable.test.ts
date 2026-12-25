@@ -24,7 +24,7 @@ function makeTempDirs() {
   dirs.push(root)
   const cwd = path.join(root, 'workspace')
   mkdirSync(cwd, { recursive: true })
-  return { root, cwd, dbPath: path.join(root, 'openpi.sqlite') }
+  return { root, cwd, dbPath: path.join(root, 'coca.sqlite') }
 }
 
 afterEach(() => {
@@ -85,7 +85,7 @@ const askCall = (
 ) =>
   fauxAssistantMessage([fauxToolCall(ASK_QUESTION_TOOL, { questions })], { stopReason: 'toolUse' })
 
-describe('openpi.ask durable extension', () => {
+describe('coca.ask durable extension', () => {
   it('parks durably across SQLite restart, wakes with formatted answers, and allows Orchestrator Plan + Strict mode', async () => {
     const { cwd, dbPath } = makeTempDirs()
     const { models, faux } = setupModels()
@@ -231,7 +231,7 @@ describe('openpi.ask durable extension', () => {
     }
   })
 
-  it('excludes openpi.ask from child subagents while preserving it on forked root sessions after MCP reconciliation', async () => {
+  it('excludes coca.ask from child subagents while preserving it on forked root sessions after MCP reconciliation', async () => {
     const { cwd } = makeTempDirs()
     const { models, faux } = setupModels()
     const childTools: string[][] = []
@@ -260,7 +260,7 @@ describe('openpi.ask durable extension', () => {
       expect((await harness.prompt(id, 'Spawn child')).status).toBe('done')
       expect(childTools).toHaveLength(1)
       expect(childTools[0]).not.toContain(ASK_QUESTION_TOOL)
-      expect(ASK_EXTENSION_NAME).toBe('openpi.ask')
+      expect(ASK_EXTENSION_NAME).toBe('coca.ask')
 
       const forkId = await harness.fork(id, undefined, {
         sessionId: 'fork-ask-test',

@@ -56,7 +56,7 @@ describe('daemon SSH remote targets RPC & workspace guards', () => {
     if (process.platform !== 'win32') fs.symlinkSync(outsideKey, symlinkKey)
 
     const knownHosts = path.join(root, 'ssh_known_hosts')
-    const db: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+    const db: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
     try {
       const sessionIndex = await SessionIndexStore.open(db.db)
       const remoteTargetStore = createRemoteTargetStore(db.db, knownHosts)

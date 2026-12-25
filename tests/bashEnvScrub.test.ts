@@ -40,7 +40,7 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
       SSH_PASSPHRASE: 'phrase',
       AUTH_JWT: 'eyJ.abc.def',
       BEARER_TOKEN: 'bearer-xyz',
-      OPENPI_E2E_DURABLE: '1',
+      COCA_E2E_DURABLE: '1',
       OPENPI_INTERNAL_TOKEN: 'internal',
       ELECTRON_RUN_AS_NODE: '1',
       ELECTRON_RENDERER_URL: 'http://localhost:5173',
@@ -66,7 +66,7 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     expect(scrubbed.SSH_PASSPHRASE).toBeUndefined()
     expect(scrubbed.AUTH_JWT).toBeUndefined()
     expect(scrubbed.BEARER_TOKEN).toBeUndefined()
-    expect(scrubbed.OPENPI_E2E_DURABLE).toBeUndefined()
+    expect(scrubbed.COCA_E2E_DURABLE).toBeUndefined()
     expect(scrubbed.OPENPI_INTERNAL_TOKEN).toBeUndefined()
     expect(scrubbed.ELECTRON_RUN_AS_NODE).toBeUndefined()
     expect(scrubbed.ELECTRON_RENDERER_URL).toBeUndefined()
@@ -74,17 +74,17 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     expect(scrubbed.FC_FONTATIONS).toBeUndefined()
   })
 
-  it('strips Electron OWN_VARS and daemon secrets in PTY shell launch while preserving user tokens and setting OPENPI_TERMINAL', () => {
+  it('strips Electron OWN_VARS and daemon secrets in PTY shell launch while preserving user tokens and setting COCA_TERMINAL', () => {
     const clean = withoutElectronOwnVars({
       PATH: '/usr/bin',
       GITHUB_TOKEN: 'ghp_user_shell',
-      OPENPI_USER_ZDOTDIR: '/Users/dev',
+      COCA_USER_ZDOTDIR: '/Users/dev',
       ELECTRON_RUN_AS_NODE: '1',
       ELECTRON_RENDERER_URL: 'http://localhost:5173',
       NO_AT_BRIDGE: '1',
     })
     expect(clean.GITHUB_TOKEN).toBe('ghp_user_shell')
-    expect(clean.OPENPI_USER_ZDOTDIR).toBe('/Users/dev')
+    expect(clean.COCA_USER_ZDOTDIR).toBe('/Users/dev')
     expect(clean.ELECTRON_RUN_AS_NODE).toBeUndefined()
     expect(clean.ELECTRON_RENDERER_URL).toBeUndefined()
     expect(clean.NO_AT_BRIDGE).toBeUndefined()
@@ -100,7 +100,7 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
       expect(launch.env.ELECTRON_RUN_AS_NODE).toBeUndefined()
       expect(launch.env.OPENPI_MASTER_KEY).toBeUndefined()
       expect(launch.env.CREDENTIALS_DIRECTORY).toBeUndefined()
-      expect(launch.env.OPENPI_TERMINAL).toBe('1')
+      expect(launch.env.COCA_TERMINAL).toBe('1')
     } finally {
       if (prevRunAsNode === undefined) delete process.env.ELECTRON_RUN_AS_NODE
       else process.env.ELECTRON_RUN_AS_NODE = prevRunAsNode
@@ -115,8 +115,8 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
     const clean = scrubPtyEnv({
       PATH: '/usr/bin',
       GITHUB_TOKEN: 'ghp_user_shell',
-      OPENPI_TERMINAL: '1',
-      OPENPI_USER_ZDOTDIR: '/Users/dev',
+      COCA_TERMINAL: '1',
+      COCA_USER_ZDOTDIR: '/Users/dev',
       OPENPI_MASTER_KEY: 'secret-key',
       OPENPI_KEY_FILE: '/etc/openpi/key',
       OPENPI_DAEMON_TOKEN: 'daemon-tok',
@@ -125,8 +125,8 @@ describe('codingTools — local bash env scrubbing, Electron OWN_VARS, and bash 
       ELECTRON_RUN_AS_NODE: '1',
     })
     expect(clean.GITHUB_TOKEN).toBe('ghp_user_shell')
-    expect(clean.OPENPI_TERMINAL).toBeUndefined()
-    expect(clean.OPENPI_USER_ZDOTDIR).toBeUndefined()
+    expect(clean.COCA_TERMINAL).toBeUndefined()
+    expect(clean.COCA_USER_ZDOTDIR).toBeUndefined()
     expect(clean.OPENPI_MASTER_KEY).toBeUndefined()
     expect(clean.OPENPI_KEY_FILE).toBeUndefined()
     expect(clean.OPENPI_DAEMON_TOKEN).toBeUndefined()

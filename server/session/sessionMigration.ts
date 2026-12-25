@@ -3,36 +3,6 @@ import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { runSearchMigrations } from './searchMigration'
 import { runArtifactMigrations } from './artifactMigration'
 
-/**
- * Columns added to tables that predate them. Exported so a test can walk the
- * list and prove each one is restored on an older database.
- */
-export const ADDITIVE_COLUMNS: Array<[string, string]> = [
-  ['sessions', "add column last_model text not null default ''"],
-  ['sessions', 'add column file_mtime integer not null default 0'],
-  ['sessions', 'add column usage_index_version integer not null default 0'],
-  ['sessions', 'add column durable_conversation_id integer'],
-  ['sessions', 'add column root_conversation_id integer'],
-  ['sessions', 'add column owner_task_id integer'],
-  ['sessions', 'add column archived_at text'],
-  ['sessions', 'add column deleted_at text'],
-  ['sessions', 'add column imported_from_jsonl text'],
-  ['sessions', 'add column is_branch_head integer not null default 1'],
-  ['session_entries', 'add column input_tokens integer not null default 0'],
-  ['session_entries', 'add column output_tokens integer not null default 0'],
-  ['session_entries', 'add column cache_read_tokens integer not null default 0'],
-  ['session_entries', 'add column cache_write_tokens integer not null default 0'],
-  ['session_entries', 'add column total_tokens integer not null default 0'],
-  ['session_entries', 'add column duration_ms integer not null default 0'],
-  ['session_entries', 'add column cost real not null default 0'],
-  ['session_entries', "add column model text not null default ''"],
-  ['session_entries', "add column provider text not null default ''"],
-  ['workspaces', 'add column trusted_at text'],
-  ['workspaces', 'add column trusted_manifest_json text'],
-  ['workspaces', 'add column remote_target_id text'],
-  ['workspaces', 'add column remote_cwd text'],
-]
-
 export async function runMigrations(db: SqliteDatabase): Promise<void> {
   await db.exec(`
     create table if not exists workspaces (
@@ -193,16 +163,6 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       on notification_events(session_path, kind) where read_at is null;
   `)
 
-  // Additive migrations — safe to run on existing DBs.
-  for (const [table, clause] of ADDITIVE_COLUMNS) {
-    try {
-      await db.exec(`alter table ${table} ${clause}`)
-    } catch {
-      // column already exists — safe to ignore
-    }
-  }
-
-  // Create indexes on additive columns after alter table ensures they exist.
   await db.exec(`
     create index if not exists idx_sessions_durable_conv on sessions(durable_conversation_id);
     create index if not exists idx_sessions_root_conv on sessions(root_conversation_id);

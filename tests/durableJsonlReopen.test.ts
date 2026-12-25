@@ -81,7 +81,7 @@ describe('opening a JSONL session file', () => {
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-jsonl-reopen-'))
     const agentDir = path.join(rootDir, 'agent')
     fs.mkdirSync(agentDir, { recursive: true })
-    unified = await openUnifiedDatabase(path.join(rootDir, 'openpi.sqlite'))
+    unified = await openUnifiedDatabase(path.join(rootDir, 'coca.sqlite'))
     sessionIndex = await SessionIndexStore.open(unified.db)
     host = createDurableMainHost({
       unifiedDb: unified,

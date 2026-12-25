@@ -28,7 +28,7 @@ afterEach(() => {
 describe('durablePermissionModes — security & lifecycle edge cases', () => {
   it('blocks remote symlink escaping into a Deny-ruled directory (P0-1)', async () => {
     const dir = makeTempDir('openpi-perm-remote-sym-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -57,7 +57,7 @@ describe('durablePermissionModes — security & lifecycle edge cases', () => {
 
   it('hard-blocks /etc/passwd, /etc/sudoers, and /private/etc/shadow even in YOLO (P0-4)', async () => {
     const dir = makeTempDir('openpi-perm-sysauth-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -125,7 +125,7 @@ describe('durablePermissionModes — security & lifecycle edge cases', () => {
 
   it('persists pre-first-prompt mode per workspace and consumes it on conversation create (P1-9)', async () => {
     const dir = makeTempDir('openpi-perm-pending-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)
@@ -150,7 +150,7 @@ describe('durablePermissionModes — security & lifecycle edge cases', () => {
 
   it('keeps explicit ask rules enforced over conversation grants and omits rememberOptions (R2 P1-1)', async () => {
     const dir = makeTempDir('openpi-perm-ask-override-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

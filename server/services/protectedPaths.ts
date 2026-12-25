@@ -160,9 +160,9 @@ const HARD_RULES: ProtectedRule[] = [
       ),
   },
   {
-    rule: 'openpi-app-data',
+    rule: 'coca-app-data',
     level: 'hard',
-    reason: 'Coca application data (openpi.sqlite, known hosts, credentials) is hard-protected.',
+    reason: 'Coca application data (coca.sqlite, known hosts, credentials) is hard-protected.',
     matches: (p) => isUnderExtraHardRoot(p),
   },
 ]

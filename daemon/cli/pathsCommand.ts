@@ -111,7 +111,7 @@ export function buildOpenPiPaths(
     rendererDir: path.join(repoRoot, 'out', 'renderer'),
     dataDir: hostConfig.dataDir,
     daemonConfig: daemonConfigPath(hostConfig.dataDir),
-    sqliteDb: path.join(hostConfig.dataDir, 'openpi.sqlite'),
+    sqliteDb: path.join(hostConfig.dataDir, 'coca.sqlite'),
     daemonLock: daemonLockPath(hostConfig.dataDir),
     controlSocket,
     keyFile: keySource.kind === 'file' ? keySource.filePath : null,

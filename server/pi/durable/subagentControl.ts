@@ -13,7 +13,7 @@ import { arr, num, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import type { ForegroundSubagentEntry } from './subagentForeground'
 import { messageText } from './text'
 
-export const SUBAGENT_SETTLED_KIND = 'openpi.subagent.settled'
+export const SUBAGENT_SETTLED_KIND = 'coca.subagent.settled'
 export type SubagentSettledPayload = {
   [key: string]: string | number | boolean | null
   name: string
@@ -52,7 +52,7 @@ export type SubagentRegistryState = {
   foregroundRuns?: Record<string, ForegroundSubagentEntry>
 }
 export const SubagentRegistryDoc = defineDoc<SubagentRegistryState>({
-  kind: 'openpi.subagents.registry',
+  kind: 'coca.subagents.registry',
   version: 1,
   scope: 'conversation',
   history: 'latest',
@@ -62,12 +62,12 @@ export const SubagentRegistryDoc = defineDoc<SubagentRegistryState>({
 })
 
 export const StopSubagentSignal = defineSignal({
-  name: 'openpi.subagent.stop',
+  name: 'coca.subagent.stop',
   version: 1,
   schema: obj({ reason: str() }),
 })
 export const WakeAnchorSignal = defineSignal({
-  name: 'openpi.subagent.wake',
+  name: 'coca.subagent.wake',
   version: 1,
   schema: obj({ key: str() }),
 })
@@ -142,14 +142,14 @@ function formatSubagentWakeText(
  * Long-lived background anchor task owning a background subagent's child conversation.
  * Listens on all in-flight `SubmissionSettled` turn keys (arbitrary order, zero sequential
  * deadlock), updates `SubagentRegistryDoc` guarded by `anchorTaskId === task.id`, and wakes
- * the parent conversation via a bounded follow-up input (`openpi.subagent.settled`).
+ * the parent conversation via a bounded follow-up input (`coca.subagent.settled`).
  */
 export const SubagentAnchorTask = defineTask<
   { name: string },
   { phase: 'parked'; nextWakeSeq?: number },
   null
 >({
-  name: 'openpi.subagent.anchor',
+  name: 'coca.subagent.anchor',
   version: 1,
   initial: () => ({ phase: 'parked', nextWakeSeq: 1 }),
   phases: {

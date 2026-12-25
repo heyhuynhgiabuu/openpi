@@ -89,7 +89,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
   })
 
   it('keeps the token and shows Retry on non-401 boot errors, clearing both storages on sign out', async () => {
-    localStorage.setItem('openpi:web:deviceToken', 'persisted-tok')
+    localStorage.setItem('coca:web:deviceToken', 'persisted-tok')
     sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, 'durable://7')
 
     const fetchSpy = vi
@@ -98,7 +98,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
 
     const view = render(() => <WebBootstrap />)
     await waitFor(() => expect(view.getByText('Unable to connect to Coca Daemon')).toBeTruthy())
-    expect(localStorage.getItem('openpi:web:deviceToken')).toBe('persisted-tok')
+    expect(localStorage.getItem('coca:web:deviceToken')).toBe('persisted-tok')
 
     await fireEvent.click(view.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThanOrEqual(2))
@@ -108,7 +108,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
 
     await fireEvent.click(view.getByRole('button', { name: 'Sign out / use another code' }))
     await waitFor(() => expect(view.getByText('Connect to Coca Daemon')).toBeTruthy())
-    expect(localStorage.getItem('openpi:web:deviceToken')).toBeNull()
+    expect(localStorage.getItem('coca:web:deviceToken')).toBeNull()
     expect(sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBeNull()
   })
 

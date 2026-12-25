@@ -33,7 +33,7 @@ async function withOfflineDb<T>(
     state: 'starting',
   })
   try {
-    const unifiedDb = await openUnifiedDatabase(path.join(hostConfig.dataDir, 'openpi.sqlite'), {
+    const unifiedDb = await openUnifiedDatabase(path.join(hostConfig.dataDir, 'coca.sqlite'), {
       recoverOnCorrupt: false,
     })
     try {

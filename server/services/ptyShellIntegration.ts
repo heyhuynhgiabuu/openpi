@@ -9,42 +9,42 @@ export interface ShellLaunchConfig {
   env: Record<string, string>
 }
 
-const OPENPI_TERMINAL_ENV = 'OPENPI_TERMINAL'
+const COCA_TERMINAL_ENV = 'COCA_TERMINAL'
 
-const ZSH_INTEGRATION = String.raw`# OpenPi shell integration. Generated; do not edit.
-if [[ -n "$OPENPI_USER_ZDOTDIR" && -r "$OPENPI_USER_ZDOTDIR/.zshrc" ]]; then
-  source "$OPENPI_USER_ZDOTDIR/.zshrc"
+const ZSH_INTEGRATION = String.raw`# Coca shell integration. Generated; do not edit.
+if [[ -n "$COCA_USER_ZDOTDIR" && -r "$COCA_USER_ZDOTDIR/.zshrc" ]]; then
+  source "$COCA_USER_ZDOTDIR/.zshrc"
 elif [[ -r "$HOME/.zshrc" ]]; then
   source "$HOME/.zshrc"
 fi
 
-__openpi_emit_prompt_marker() {
+__coca_emit_prompt_marker() {
   printf '\033]633;A\a\033]633;P;Cwd=%s\a' "$PWD"
 }
 
 autoload -Uz add-zsh-hook 2>/dev/null
 if typeset -f add-zsh-hook >/dev/null 2>&1; then
-  add-zsh-hook precmd __openpi_emit_prompt_marker
-  add-zsh-hook chpwd __openpi_emit_prompt_marker
+  add-zsh-hook precmd __coca_emit_prompt_marker
+  add-zsh-hook chpwd __coca_emit_prompt_marker
 fi
-__openpi_emit_prompt_marker
+__coca_emit_prompt_marker
 `
 
-const BASH_INTEGRATION = String.raw`# OpenPi shell integration. Generated; do not edit.
+const BASH_INTEGRATION = String.raw`# Coca shell integration. Generated; do not edit.
 if [[ -r "$HOME/.bashrc" ]]; then
   source "$HOME/.bashrc"
 fi
 
-__openpi_emit_prompt_marker() {
+__coca_emit_prompt_marker() {
   printf '\033]633;A\a\033]633;P;Cwd=%s\a' "$PWD"
 }
 
 case ";$PROMPT_COMMAND;" in
-  *"__openpi_emit_prompt_marker"*) ;;
-  ";;") PROMPT_COMMAND="__openpi_emit_prompt_marker" ;;
-  *) PROMPT_COMMAND="__openpi_emit_prompt_marker;\${PROMPT_COMMAND}" ;;
+  *"__coca_emit_prompt_marker"*) ;;
+  ";;") PROMPT_COMMAND="__coca_emit_prompt_marker" ;;
+  *) PROMPT_COMMAND="__coca_emit_prompt_marker;\${PROMPT_COMMAND}" ;;
 esac
-__openpi_emit_prompt_marker
+__coca_emit_prompt_marker
 `
 
 function shellName(shellPath: string): string {
@@ -55,7 +55,7 @@ function shellName(shellPath: string): string {
 }
 
 export function pickDefaultShell(): string {
-  const overrideShell = process.env.COCA_SHELL || process.env.OPENPI_SHELL
+  const overrideShell = process.env.COCA_SHELL
   if (overrideShell) return overrideShell
   if (process.platform === 'win32') {
     if (process.env.ComSpec) return process.env.ComSpec
@@ -84,7 +84,7 @@ export function pickDefaultShell(): string {
 }
 
 function shellIntegrationRoot(): string {
-  const root = path.join(os.homedir(), '.cache', 'openpi', 'shell-integration')
+  const root = path.join(os.homedir(), '.cache', 'coca', 'shell-integration')
   fs.mkdirSync(root, { recursive: true })
   return root
 }
@@ -99,12 +99,12 @@ function writeIfChanged(filePath: string, content: string): void {
 }
 
 export function buildShellLaunchConfig(shell: string, cwd: string): ShellLaunchConfig {
-  // Strip Electron host-internal and daemon secret vars; keep user shell vars and OPENPI_TERMINAL integration vars.
+  // Strip Electron host-internal and daemon secret vars; keep user shell vars and COCA_TERMINAL integration vars.
   const env: Record<string, string> = {
     ...scrubPtyEnv(process.env),
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
-    [OPENPI_TERMINAL_ENV]: '1',
+    [COCA_TERMINAL_ENV]: '1',
   }
   const name = shellName(shell)
   const args: string[] = []
@@ -115,7 +115,7 @@ export function buildShellLaunchConfig(shell: string, cwd: string): ShellLaunchC
       const dir = path.join(root, 'zsh')
       fs.mkdirSync(dir, { recursive: true })
       const existingZdotdir = env.ZDOTDIR
-      if (existingZdotdir) env.OPENPI_USER_ZDOTDIR = existingZdotdir
+      if (existingZdotdir) env.COCA_USER_ZDOTDIR = existingZdotdir
       env.ZDOTDIR = dir
       writeIfChanged(path.join(dir, '.zshrc'), ZSH_INTEGRATION)
       args.push('-i')

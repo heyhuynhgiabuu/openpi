@@ -102,7 +102,7 @@ jobs:
             npx playwright test tests/e2e/daemonWebUi.spec.ts tests/e2e/v013Surfaces.spec.ts --reporter=json
           node scripts/assertDaemonWebUiE2eRan.mjs daemon-web-ui-gate.json
         env:
-          OPENPI_E2E_DURABLE: '1'
+          COCA_E2E_DURABLE: '1'
 
       - name: Upload Playwright traces on failure
         if: failure() && matrix.os == 'ubuntu-latest'

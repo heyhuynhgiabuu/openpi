@@ -75,7 +75,7 @@ export interface KeybindingEntry extends KeybindingDef {
 
 export const KEYBINDINGS_PREF_KEY = 'keybindings.overrides'
 export const KEYBINDINGS_CHANGED_EVENT = 'openpi:keybindings-changed'
-const LEGACY_LOCAL_STORAGE_KEY = 'openpi-keybindings'
+const LEGACY_LOCAL_STORAGE_KEY = 'coca-keybindings'
 
 export const CATEGORY_LABELS: Record<KeybindingCategory, string> = {
   general: 'General',

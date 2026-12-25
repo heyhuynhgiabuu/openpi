@@ -1,6 +1,6 @@
 /**
  * Linear-time HTML-to-Markdown converter, control/ANSI scrubber, and untrusted web content
- * framing helpers for `openpi.web`. Zero external dependencies, zero backtracking regexes.
+ * framing helpers for `coca.web`. Zero external dependencies, zero backtracking regexes.
  */
 
 const CLOSING_UNTRUSTED_TAG_RE = /<\/untrusted_web_content/gi

@@ -103,7 +103,7 @@ function rowToRecord(row: RawTargetRow): RemoteTargetRecord {
 
 export function hostKeyAliasForTarget(id: string): string {
   const safe = id.replace(/[^A-Za-z0-9_-]/g, '-')
-  return `openpi-ssh-${safe}`
+  return `coca-ssh-${safe}`
 }
 
 function expandLocalTilde(filePath: string): string {

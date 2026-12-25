@@ -54,11 +54,11 @@ describe('Git worktree hardening', () => {
       repoPath: repo,
       baseBranch: 'main',
       worktreePath: wtPath,
-      branchName: 'openpi/abc12345',
+      branchName: 'coca/abc12345',
     })
 
-    expect(created.branchName).toBe('openpi/abc12345')
-    expect(await getCurrentBranch(wtPath)).toBe('openpi/abc12345')
+    expect(created.branchName).toBe('coca/abc12345')
+    expect(await getCurrentBranch(wtPath)).toBe('coca/abc12345')
     expect(await isWorktreeDirty(wtPath)).toBe(false)
 
     // Make the worktree dirty: non-forced removal MUST refuse to destroy uncommitted work.
@@ -90,7 +90,7 @@ describe('Git worktree hardening', () => {
       worktreePath: wtPath,
     })
 
-    const store = await SessionIndexStore.openPath(path.join(dbDir, 'openpi.sqlite'))
+    const store = await SessionIndexStore.openPath(path.join(dbDir, 'coca.sqlite'))
     try {
       await store.upsertWorkspace(repo)
       await store.upsertDurableSession({

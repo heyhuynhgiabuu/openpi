@@ -101,7 +101,7 @@ export function toItems(header: SessionFileHeader, entries: readonly EntryRecord
       })
       continue
     }
-    if (entry.kind === 'openpi.subagent.settled' && (!entry.model || entry.model.length === 0)) {
+    if (entry.kind === 'coca.subagent.settled' && (!entry.model || entry.model.length === 0)) {
       items.push({
         source: entry.id,
         type: 'custom',

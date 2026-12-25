@@ -48,7 +48,7 @@ export function extractIndexedText(recordJson: string): { role: string; content:
   const parsed = entryRecordReadSchema.safeParse(raw)
   if (!parsed.success) return null
   const { kind, data, model } = parsed.data
-  if (kind === 'openpi.bash' && data?.excludeFromContext === true) return null
+  if (kind === 'coca.bash' && data?.excludeFromContext === true) return null
   if (!model || model.length === 0) return null
 
   const parts: string[] = []

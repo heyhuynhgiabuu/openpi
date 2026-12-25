@@ -79,7 +79,7 @@ describe('daemon/hostConfig', () => {
       platform: 'linux',
       version: '0.12.0-beta.1',
     })
-    expect(cfgLegacy.dataDir).toBe(path.resolve('/custom/openpi'))
+    expect(cfgLegacy.dataDir).toBe(path.posix.join('/home/sandbox', '.coca'))
     expect(cfgLegacy.agentDir).toBe(path.join('/home/sandbox', '.pi', 'agent'))
     expect(cfgLegacy.version).toBe('0.12.0-beta.1')
     expect(cfgLegacy.isPackaged).toBe(false)
@@ -88,7 +88,7 @@ describe('daemon/hostConfig', () => {
     expect(
       releaseChannelFor('0.12.0', { COCA_RELEASE_CHANNEL: 'rc', OPENPI_RELEASE_CHANNEL: 'beta' })
     ).toBe('rc')
-    expect(releaseChannelFor('0.12.0', { OPENPI_RELEASE_CHANNEL: 'beta' })).toBe('beta')
+    expect(releaseChannelFor('0.12.0', { OPENPI_RELEASE_CHANNEL: 'rc' })).toBe('beta')
   })
 
   it('preserves isPathInside boundary semantics including ..drafts', () => {

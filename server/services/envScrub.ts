@@ -35,9 +35,9 @@ export function withoutElectronOwnVars(env: NodeJS.ProcessEnv): Record<string, s
 }
 
 /**
- * Strip Electron host-internal variables, `OPENPI_*`, and `CREDENTIALS_DIRECTORY` for
- * interactive PTYs while preserving user tokens (`ptyShellIntegration.ts` sets `OPENPI_TERMINAL`
- * and `OPENPI_USER_ZDOTDIR` explicitly after scrubbing).
+ * Strip Electron host-internal variables, `COCA_*`, `OPENPI_*`, and `CREDENTIALS_DIRECTORY` for
+ * interactive PTYs while preserving user tokens (`ptyShellIntegration.ts` sets `COCA_TERMINAL`
+ * and `COCA_USER_ZDOTDIR` explicitly after scrubbing).
  */
 export function scrubPtyEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const out: Record<string, string> = {}

@@ -67,10 +67,10 @@ afterEach(() => {
   }
 })
 
-describe('openpi.web harness live reload', () => {
+describe('coca.web harness live reload', () => {
   it('registers web_fetch always, toggles web_search live, and persists local host grants', async () => {
     const dir = makeTempDir('openpi-web-harness-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     let searchConfigured = false
     const faux = fauxProvider()
     const offeredToolsPerTurn: string[][] = []
@@ -180,7 +180,7 @@ describe('openpi.web harness live reload', () => {
 
   it('drops stale concurrent reloadWebTools results without definite-assignment assertions', async () => {
     const dir = makeTempDir('openpi-web-reload-race-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const first = createDeferred<boolean>()
     const second = createDeferred<boolean>()
     let callIdx = 0

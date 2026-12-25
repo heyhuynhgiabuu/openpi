@@ -27,10 +27,10 @@ afterEach(() => {
   }
 })
 
-describe('openpi.web policy, egress, signalKey & subagent bounds', () => {
+describe('coca.web policy, egress, signalKey & subagent bounds', () => {
   it('enforces local network_host rules, sandbox_network_egress on both web tools, and Scoped/Strict rules', async () => {
     const dir = makeTempDir('openpi-web-policy-')
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     try {
       const index = await SessionIndexStore.open(unified.db)
       const store = await openPermissionStore(unified.db, index)

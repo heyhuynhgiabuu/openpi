@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 
-export const FILE_SESSION_COOKIE_NAME = 'openpi_file_session'
+export const FILE_SESSION_COOKIE_NAME = 'coca_file_session'
 export const FILE_SESSION_TTL_MS = 30 * 60_000
 const MAX_SESSIONS_PER_DEVICE = 8
 const MAX_GLOBAL_SESSIONS = 256

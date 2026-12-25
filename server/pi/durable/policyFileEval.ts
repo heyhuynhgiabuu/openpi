@@ -59,12 +59,12 @@ export function checkPathViolation(
 ): PathViolation | null {
   if (!options.isRemote) {
     const violation = checkProtectedPath(resolved, options.workspacePath ?? null)
-    // Narrow read-only carve-out: only waive `openpi-app-data` / `outside-workspace` for explicit
+    // Narrow read-only carve-out: only waive `coca-app-data` / `outside-workspace` for explicit
     // per-conversation attachment dirs on `read` calls (never write/edit, never .env/SSH keys).
     if (
       violation &&
       options.isReadOnlyAttachmentCall &&
-      (violation.rule === 'openpi-app-data' || violation.rule === 'outside-workspace') &&
+      (violation.rule === 'coca-app-data' || violation.rule === 'outside-workspace') &&
       isAllowedAttachmentRead(resolved, options)
     ) {
       return null

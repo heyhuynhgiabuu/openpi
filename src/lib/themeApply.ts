@@ -16,7 +16,7 @@
 import { z } from 'zod'
 import type { ThemeTokens } from './ipc'
 
-const STORAGE_KEY = 'openpi-active-theme-vars'
+const STORAGE_KEY = 'coca-active-theme-vars'
 
 // All CSS custom properties we may set — used for full reset
 const OPENPI_OWN_VARS = [

@@ -74,7 +74,7 @@ describe('multi-workspace MCP isolation & pure read-only readSessionTrajectory',
   it('readSessionTrajectory is pure read-only: does not track conversation or call harness.resume()', async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-ro-traj-')))
     dirs.push(root)
-    const dbPath = path.join(root, 'openpi.sqlite')
+    const dbPath = path.join(root, 'coca.sqlite')
     const ws = path.join(root, 'ws')
     fs.mkdirSync(ws, { recursive: true })
 

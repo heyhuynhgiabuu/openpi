@@ -71,7 +71,7 @@ describe('durable harness adapter', () => {
 
   it('keeps history across close and reopen over unified SQLite storage', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'openpi-durable-'))
-    const dbPath = join(directory, 'openpi.sqlite')
+    const dbPath = join(directory, 'coca.sqlite')
     try {
       const first = fauxSetup([ANSWER_1])
       const models1 = createModels()

@@ -24,7 +24,7 @@ describe('daemon devices.* RPC', () => {
   it('strips tokenHash, omits beginPairing, enforces protected/self/control guards, and revokes via RemoteAuth', async () => {
     const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-devrpc-')))
     tempDirs.push(root)
-    activeDb = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+    activeDb = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
     const store = await RemoteDeviceStore.open(activeDb.db)
     const auth = new RemoteAuth(store)
     const revokedEvents: number[] = []

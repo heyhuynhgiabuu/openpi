@@ -48,7 +48,7 @@ describe('coca.search SQLite FTS5 session recall', () => {
 
   it('excludes base64 blobs, excludeFromContext bash, subagents, soft-deleted rows (in SQL before LIMIT), and purges cleanly', async () => {
     const dir = makeTempDir('coca-fts-')
-    const db = await openNodeSqliteDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openNodeSqliteDatabase(path.join(dir, 'coca.sqlite'))
     try {
       await runMigrations(db)
       await db.exec(`
@@ -85,7 +85,7 @@ describe('coca.search SQLite FTS5 session recall', () => {
         11,
         1,
         JSON.stringify({
-          kind: 'openpi.bash',
+          kind: 'coca.bash',
           data: { excludeFromContext: true },
           model: [{ role: 'user', content: 'needle_token hidden_bash' }],
         }),
@@ -135,7 +135,7 @@ describe('coca.search SQLite FTS5 session recall', () => {
   it('wires deferred coca.search tools via tool_search and enforces conversation/workspace/all authorization', async () => {
     const dir = makeTempDir('coca-search-ext-')
     const otherDir = makeTempDir('coca-search-other-')
-    const db = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const db = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const toolOutputs: string[] = []
     try {
       const provider = fauxProvider({

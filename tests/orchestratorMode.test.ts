@@ -52,7 +52,7 @@ function setupModels() {
   return { models, faux }
 }
 
-describe('openpi.orchestrator durable lifecycle & tools', () => {
+describe('coca.orchestrator durable lifecycle & tools', () => {
   it('enables in plan mode, transitions via exit_plan_mode / enter_plan_mode, and resets on afterRun', async () => {
     const cwd = makeTempDir()
     const storage = new MemoryStorage()

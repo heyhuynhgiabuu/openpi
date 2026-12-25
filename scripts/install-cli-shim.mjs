@@ -9,12 +9,8 @@ function shQuote(value) {
 }
 
 function parseArgs(argv) {
-  let binDir =
-    process.env.COCA_BIN_DIR?.trim() ||
-    process.env.OPENPI_BIN_DIR?.trim() ||
-    path.join(os.homedir(), '.local', 'bin')
+  let binDir = process.env.COCA_BIN_DIR?.trim() || path.join(os.homedir(), '.local', 'bin')
   let force = false
-  let legacyAlias = false
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--bin-dir') {
@@ -24,18 +20,14 @@ function parseArgs(argv) {
       i += 1
     } else if (arg === '--force') {
       force = true
-    } else if (arg === '--legacy-alias') {
-      legacyAlias = true
     } else if (arg === '--help' || arg === '-h') {
-      console.log(
-        'Usage: node scripts/install-cli-shim.mjs [--bin-dir <dir>] [--force] [--legacy-alias]'
-      )
+      console.log('Usage: node scripts/install-cli-shim.mjs [--bin-dir <dir>] [--force]')
       process.exit(0)
     } else {
       throw new Error(`Unknown option: ${arg}`)
     }
   }
-  return { binDir: path.resolve(binDir), force, legacyAlias }
+  return { binDir: path.resolve(binDir), force }
 }
 
 function readExistingStat(targetPath) {
@@ -81,47 +73,25 @@ function writeShimAtomic(shimPath, content) {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const cliBundle = path.join(repoRoot, 'out', 'cli', 'index.js')
-const { binDir, force, legacyAlias } = parseArgs(process.argv.slice(2))
+const { binDir, force } = parseArgs(process.argv.slice(2))
 
 if (!force && !fs.existsSync(cliBundle)) {
   console.error(`Error: ${cliBundle} is missing. Run \`npm run build\` first (or pass --force).`)
   process.exit(1)
 }
 
-const targets = legacyAlias
-  ? [
-      { name: 'coca', comment: '# Coca CLI launcher shim (source checkout)' },
-      { name: 'openpi', comment: '# Legacy OpenPi alias shim for Coca CLI (source checkout)' },
-    ]
-  : [{ name: 'coca', comment: '# Coca CLI launcher shim (source checkout)' }]
-
-// Validate all requested targets before writing any shim.
-for (const target of targets) {
-  assertWritableShim(path.join(binDir, target.name), force)
-}
+const shimPath = path.join(binDir, 'coca')
+assertWritableShim(shimPath, force)
 
 fs.mkdirSync(binDir, { recursive: true })
-const nodeBin = process.execPath
-for (const target of targets) {
-  const shimPath = path.join(binDir, target.name)
-  const shim = [
-    '#!/bin/sh',
-    target.comment,
-    `exec ${shQuote(nodeBin)} ${shQuote(cliBundle)} "$@"`,
-    '',
-  ].join('\n')
-  writeShimAtomic(shimPath, shim)
-  console.log(`Installed Coca CLI shim: ${shimPath} -> ${cliBundle}`)
-}
-
-if (!legacyAlias) {
-  const legacyShimPath = path.join(binDir, 'openpi')
-  if (readExistingStat(legacyShimPath)) {
-    console.log(
-      `Note: legacy shim ${legacyShimPath} left untouched (pass --legacy-alias --force to update it).`
-    )
-  }
-}
+const shim = [
+  '#!/bin/sh',
+  '# Coca CLI launcher shim (source checkout)',
+  `exec ${shQuote(process.execPath)} ${shQuote(cliBundle)} "$@"`,
+  '',
+].join('\n')
+writeShimAtomic(shimPath, shim)
+console.log(`Installed Coca CLI shim: ${shimPath} -> ${cliBundle}`)
 
 const pathEnv = process.env.PATH ?? ''
 if (!pathEnv.split(path.delimiter).includes(binDir)) {

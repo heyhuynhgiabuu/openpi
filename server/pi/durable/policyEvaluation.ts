@@ -163,7 +163,7 @@ export function evaluateHardPolicy(
 }
 
 /**
- * Unified async policy evaluation (`openpi.policy` + `openpi.review` + legacy `browser_url` gate):
+ * Unified async policy evaluation (`coca.policy` + `coca.review` + legacy `browser_url` gate):
  * Hard invariants > Explicit rules (`deny` > `ask` > `allow`) > Conversation grants > Mode default.
  */
 export async function planUnifiedPolicy(
@@ -192,7 +192,7 @@ export async function planUnifiedPolicy(
     grantMeta?: PolicyGrantMeta
   ) => makeConfirmGate(call.id, title, message, denyBlock, options, rememberOptions, grantMeta)
 
-  // 1. In-app browser navigation & openpi.web
+  // 1. In-app browser navigation & coca.web
   if (isWebTool(call.name)) return planWebToolPolicy(call, mode, options, makeConfirm)
   if (call.name === BROWSER_NAV_TOOL && options.gateBrowserNavigation) {
     const rawUrl = stringArg(args, 'url')

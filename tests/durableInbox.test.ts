@@ -130,7 +130,7 @@ describe('DurableMainHost agent inbox', () => {
   })
 
   const openHost = async () => {
-    unified = await openUnifiedDatabase(path.join(rootDir, 'openpi.sqlite'))
+    unified = await openUnifiedDatabase(path.join(rootDir, 'coca.sqlite'))
     const index = await SessionIndexStore.open(unified.db)
     host = createDurableMainHost({
       unifiedDb: unified,

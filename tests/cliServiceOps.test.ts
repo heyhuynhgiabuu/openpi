@@ -66,8 +66,8 @@ describe('serviceOps', () => {
         repoRoot: repo,
         homeDir: home,
         platform: 'linux' as const,
-        // Valid shell OPENPI_KEY_FILE must not mask a broken daemon.json:keyFile.
-        env: { HOME: home, OPENPI_KEY_FILE: shellKeyPath },
+        // Valid shell COCA_KEY_FILE must not mask a broken daemon.json:keyFile.
+        env: { HOME: home, COCA_KEY_FILE: shellKeyPath },
         runner: (cmd: string, args: readonly string[]) => {
           calls.push(`${cmd} ${args.join(' ')}`)
           if (args.includes('openpi-daemon.service')) {
@@ -83,7 +83,7 @@ describe('serviceOps', () => {
       expect(calls).toContain(`systemctl --user enable ${SYSTEMD_UNIT}`)
       expect(calls).toContain(`systemctl --user restart ${SYSTEMD_UNIT}`)
 
-      // Reject mismatched --data-dir or OPENPI_DATA_DIR, accept symlink aliases, check --bogus before dataDir.
+      // Reject mismatched --data-dir or COCA_DATA_DIR, accept symlink aliases, check --bogus before dataDir.
       calls.length = 0
       errs.length = 0
       const aliasLink = path.join(makeDir(), 'data-alias')
@@ -91,14 +91,14 @@ describe('serviceOps', () => {
       expect(
         runServiceCommand(['restart', '--bogus'], {
           ...opts,
-          env: { HOME: home, OPENPI_DATA_DIR: otherDir },
+          env: { HOME: home, COCA_DATA_DIR: otherDir },
         })
       ).toBe(2)
       expect(runServiceCommand(['restart', '--data-dir', aliasLink], opts)).toBe(0)
       calls.length = 0
       expect(runServiceCommand(['restart', '--data-dir', otherDir], opts)).toBe(1)
       expect(
-        runServiceCommand(['start'], { ...opts, env: { HOME: home, OPENPI_DATA_DIR: otherDir } })
+        runServiceCommand(['start'], { ...opts, env: { HOME: home, COCA_DATA_DIR: otherDir } })
       ).toBe(1)
       expect(calls).toEqual([])
       expect(errs.join('\n')).toContain('Installed service uses --data-dir')

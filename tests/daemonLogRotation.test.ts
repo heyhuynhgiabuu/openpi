@@ -273,7 +273,7 @@ describe('daemon/logRotation', () => {
   it('excludes daemon.log and rotated backups from openpi backup', async () => {
     const dataDir = makeDir('openpi-bak-data-')
     const destDir = path.join(makeDir('openpi-bak-dest-'), 'snap')
-    const db = new DatabaseSync(path.join(dataDir, 'openpi.sqlite'))
+    const db = new DatabaseSync(path.join(dataDir, 'coca.sqlite'))
     db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1);')
     db.close()
     fs.writeFileSync(path.join(dataDir, 'daemon.log'), 'live log')
@@ -284,7 +284,7 @@ describe('daemon/logRotation', () => {
 
     const result = await createBackup({ dataDir, destDir, version: '0.11.1' })
     const paths = result.manifest.files.map((f) => f.path)
-    expect(paths).toContain('openpi.sqlite')
+    expect(paths).toContain('coca.sqlite')
     expect(paths).not.toContain('daemon.log')
     expect(paths).not.toContain('daemon.log.1')
   })

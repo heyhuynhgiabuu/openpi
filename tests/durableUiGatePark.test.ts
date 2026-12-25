@@ -30,7 +30,7 @@ describe('durable parkAtGate UI approval across restart & pi-images', () => {
 
   beforeEach(() => {
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-park-gate-'))
-    dbPath = path.join(rootDir, 'openpi.sqlite')
+    dbPath = path.join(rootDir, 'coca.sqlite')
     workspace = path.join(rootDir, 'ws')
     fs.mkdirSync(workspace, { recursive: true })
     outsideFile = path.join(rootDir, 'outside-target.txt')

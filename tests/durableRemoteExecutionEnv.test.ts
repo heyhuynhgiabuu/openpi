@@ -107,7 +107,7 @@ function makeFakeRemoteEnv(
 describe('durable remote ExecutionEnv routing & safety', () => {
   it('routes remote conversations to remote ExecutionEnv, persists WorkspaceEnvDoc across reopen, and isolates bash runners', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-remote-env-'))
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const localCwd = path.join(dir, 'local-ws')
     fs.mkdirSync(localCwd, { recursive: true })
     const remoteKey = formatRemoteWorkspaceKey('devbox', '/srv/project')
@@ -158,7 +158,7 @@ describe('durable remote ExecutionEnv routing & safety', () => {
       await unified1.close()
     }
 
-    // Reopen on same openpi.sqlite — WorkspaceEnvDoc persists without re-passing remoteKey to Harness!
+    // Reopen on same coca.sqlite — WorkspaceEnvDoc persists without re-passing remoteKey to Harness!
     const unified2 = await openUnifiedDatabase(dbPath)
     const createRemoteSpy = vi.fn(async (targetId: string, remoteCwd: string) =>
       makeFakeRemoteEnv(targetId, remoteCwd, remoteFiles, execLog)
@@ -233,7 +233,7 @@ describe('durable remote ExecutionEnv routing & safety', () => {
 
     // Missing SSH target must fail closed (never fall back to local ExecutionEnv).
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-remote-failclosed-'))
-    const unified = await openUnifiedDatabase(path.join(dir, 'openpi.sqlite'))
+    const unified = await openUnifiedDatabase(path.join(dir, 'coca.sqlite'))
     const faux = fauxProvider()
     const models = createModels()
     models.setProvider(faux.provider)

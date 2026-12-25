@@ -68,7 +68,7 @@ describe('special preview tabs (new tab & subagent inspector)', () => {
     const subagents: OpenPiSubagentNode[] = [
       {
         taskId: 1,
-        kind: 'openpi.subagent.run',
+        kind: 'coca.subagent.run',
         conversationId: 10,
         childConversationIds: [42],
         status: 'running',

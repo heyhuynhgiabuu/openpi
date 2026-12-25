@@ -1,5 +1,5 @@
 /**
- * Canonical synthetic path URI for durable conversations stored in unified `openpi.sqlite`.
+ * Canonical synthetic path URI for durable conversations stored in unified `coca.sqlite`.
  * Keeps `sessions.path` unique and unambiguous without touching the filesystem.
  */
 

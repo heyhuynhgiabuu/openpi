@@ -34,7 +34,7 @@ export async function setupMcpOAuthTestEnv() {
     servers[`s${i}`] = { type: 'http', url: `https://s${i}.example.test/mcp` }
   }
   fs.writeFileSync(path.join(agentDir, 'mcp.json'), JSON.stringify({ mcpServers: servers }))
-  const unifiedDb: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'openpi.sqlite'))
+  const unifiedDb: UnifiedDatabase = await openUnifiedDatabase(path.join(root, 'coca.sqlite'))
   const sessionIndex = await SessionIndexStore.open(unifiedDb.db)
   const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
   const notificationStore = createNotificationStore(unifiedDb.db)

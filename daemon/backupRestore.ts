@@ -160,7 +160,7 @@ export async function restoreBackup(options: RestoreBackupOptions): Promise<Rest
       restoredFiles += 1
     }
     // Check SQLite integrity on the isolated staged copy so a rogue -wal in backupDir cannot fool quick_check.
-    verifySqliteQuickCheck(path.join(stageDir, 'openpi.sqlite'))
+    verifySqliteQuickCheck(path.join(stageDir, 'coca.sqlite'))
 
     if (decryptedKey) {
       const keyDst = path.join(stageDir, 'master.key')

@@ -81,7 +81,7 @@ export async function forwardHttpProxyRequest(ctx: HttpProxyRequestContext): Pro
   if (!decision.allowed) {
     ctx.onBlocked(decision.host, port, decision.reason)
     res.writeHead(403, {
-      'X-OpenPi-Blocked-Host': sanitizeHeaderToken(decision.host),
+      'X-Coca-Blocked-Host': sanitizeHeaderToken(decision.host),
       'Content-Type': 'text/plain; charset=utf-8',
       Connection: 'close',
     })
@@ -119,7 +119,7 @@ export async function forwardHttpProxyRequest(ctx: HttpProxyRequestContext): Pro
       if (error instanceof EgressSsrfError) {
         ctx.onBlocked(decision.host, port, error.message)
         res.writeHead(403, {
-          'X-OpenPi-Blocked-Host': sanitizeHeaderToken(decision.host),
+          'X-Coca-Blocked-Host': sanitizeHeaderToken(decision.host),
           'Content-Type': 'text/plain; charset=utf-8',
           Connection: 'close',
         })

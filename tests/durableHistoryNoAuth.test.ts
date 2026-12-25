@@ -71,7 +71,7 @@ describe('durable history without credentials', () => {
     auth.signedIn = true
     emitted = []
     rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-no-auth-'))
-    dbPath = path.join(rootDir, 'openpi.sqlite')
+    dbPath = path.join(rootDir, 'coca.sqlite')
     agentDir = path.join(rootDir, 'agent')
     workspace = fs.realpathSync.native(fs.mkdtempSync(path.join(rootDir, 'ws-')))
     fs.mkdirSync(agentDir, { recursive: true })

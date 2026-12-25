@@ -8,7 +8,6 @@ import {
 } from '../server/session/notificationStore'
 import { runMigrations } from '../server/session/sessionMigration'
 import type { NotificationKind } from '../src/lib/ipc'
-import { LEGACY_SCHEMA_SQL } from './helpers/sqliteShim'
 
 let db: SqliteDatabase
 
@@ -32,14 +31,8 @@ afterEach(async () => {
   await db.close()
 })
 
-describe('notificationStore migration', () => {
-  it('creates notification_events on a database written by the first beta schema', async () => {
-    await db.close()
-    db = await openNodeSqliteDatabase(':memory:')
-    await db.exec(LEGACY_SCHEMA_SQL)
-
-    await runMigrations(db)
-
+describe('notificationStore schema', () => {
+  it('creates notification_events on a clean v1 database', async () => {
     const store = createNotificationStore(db)
     await store.insert(input())
     expect(await store.unreadCount()).toBe(1)

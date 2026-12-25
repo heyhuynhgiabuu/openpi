@@ -142,7 +142,7 @@ describe('macOS Seatbelt strictHomeReads edge hardening', () => {
       const project = path.join(home, 'project')
       for (const dir of [convAttachDir, project]) fs.mkdirSync(dir, { recursive: true })
       const docSecret = path.join(docs, 'secret.txt')
-      const dbSecret = path.join(cocaDataDir, 'openpi.sqlite')
+      const dbSecret = path.join(cocaDataDir, 'coca.sqlite')
       const attachFile = path.join(convAttachDir, 'note.txt')
       fs.writeFileSync(docSecret, 'DOC_SECRET')
       fs.writeFileSync(dbSecret, 'DB_SECRET')

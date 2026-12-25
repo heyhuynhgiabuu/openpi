@@ -142,7 +142,7 @@ describe('coca.artifact persisted sandboxed artifacts', () => {
 
   it('stores HTML outside pi_entries, serves with strict CSP, supports RPC state updates, and purges on delete', async () => {
     const dir = makeTempDir('coca-artifact-')
-    const dbPath = path.join(dir, 'openpi.sqlite')
+    const dbPath = path.join(dir, 'coca.sqlite')
     const secretHtml = '<!doctype html><html><body>UNIQUE_HTML_PAYLOAD_XYZ</body></html>'
     let convId = 0
     let artifactId = ''

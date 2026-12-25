@@ -48,7 +48,7 @@ async function applyHunk(
 ): Promise<HunkActionResult> {
   const safePath = assertSafeGitPathspec(filePath)
   return withGitLock(cwd, async () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-hunk-'))
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coca-hunk-'))
     const tmpFile = path.join(tmpDir, 'hunk.patch')
     try {
       // Split hunks (renderer splitRawPatch) end without a newline except the last one, and
