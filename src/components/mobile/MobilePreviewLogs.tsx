@@ -5,7 +5,7 @@ import type { PtySessionInfo } from '../../lib/ipc/api'
 import type { Message } from '../../types/session'
 import { ArtifactPreview } from '../ArtifactPreview'
 import { extractArtifactsFromMessages } from '../conversation/artifactMeta'
-import { appendPtyLogChunk } from './mobilePtyLog'
+import { appendPtyLogChunk, createPtyLogParser } from './mobilePtyLog'
 
 export type MobilePreviewTab = 'artifacts' | 'logs'
 
@@ -78,16 +78,18 @@ export function MobilePreviewLogs(props: MobilePreviewLogsProps) {
     if (!ptyId || !runtimeCapabilities().controlEnabled || !pty?.attach) return
 
     let disposed = false
+    const parser = createPtyLogParser()
     setLogText('')
     setLogError(null)
 
     const unsubData = pty.onData(({ id, data }) => {
       if (disposed || id !== ptyId) return
-      setLogText((prev) => appendPtyLogChunk(prev, data))
+      setLogText((prev) => parser.append(prev, data))
       if (logPreRef) logPreRef.scrollTop = logPreRef.scrollHeight
     })
     const unsubExit = pty.onExit(({ id, disconnected }) => {
       if (disposed || id !== ptyId) return
+      parser.reset()
       const note = disconnected ? '\n[Connection lost]\n' : '\n[Process exited]\n'
       setLogText((prev) => appendPtyLogChunk(prev, note))
     })

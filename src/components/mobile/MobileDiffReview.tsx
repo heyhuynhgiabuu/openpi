@@ -64,6 +64,7 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
     source,
     items,
     gitDiffs: gitState.gitDiffs,
+    ensureGitDiff: gitState.ensureGitDiff,
   })
   const visibleItems = () => seen.visibleItems()
 
@@ -73,7 +74,7 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
     const normalized = normalizeReviewPath(raw, props.cwd)
     if (!normalized) return
     setSource('git')
-    seen.revealPath(normalized)
+    untrack(() => seen.revealPath(normalized))
     setSelectedPath(normalized)
   })
 
@@ -102,6 +103,10 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
   const activeItem = createMemo(() => {
     const idx = activeIndex()
     return idx >= 0 ? (visibleItems()[idx] ?? null) : null
+  })
+  const activeList = createMemo(() => {
+    const item = activeItem()
+    return item ? [item] : []
   })
   const isRemote = createMemo(() => isRemoteWorkspaceKey(props.cwd))
   const gitActions = useReviewGitActions({
@@ -179,8 +184,9 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
           when={!gitState.gitLoading() || source() === 'last-turn'}
           fallback={<p class="mobile-empty-note">Loading git changes…</p>}
         >
-          <Show
-            when={activeItem()}
+          <For
+            each={activeList()}
+            keyed={(i) => `${props.cwd}:${i.id}`}
             fallback={<p class="mobile-empty-note">No changes to review.</p>}
           >
             {(item) => (
@@ -230,7 +236,7 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
                 }
               />
             )}
-          </Show>
+          </For>
         </Show>
       </div>
 

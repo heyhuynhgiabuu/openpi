@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
 import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobilePreviewLogs } from '../src/components/mobile/MobilePreviewLogs'
-import { appendPtyLogChunk, parsePtyLogChunk } from '../src/components/mobile/mobilePtyLog'
+import {
+  appendPtyLogChunk,
+  createPtyLogParser,
+  parsePtyLogChunk,
+} from '../src/components/mobile/mobilePtyLog'
 import { useVisualViewport } from '../src/hooks/useVisualViewport'
 import {
   resetRuntimeCapabilities,
@@ -114,6 +118,27 @@ describe('mobilePtyLog stripping and bounds', () => {
     const cappedChars = appendPtyLogChunk('', 'abcdefghij', 100, 4)
     expect(cappedChars).toBe('ghij')
   })
+
+  it('carries split CSI, OSC, ST, C1, CR+LF, and >4 KiB discard sequences across chunks', () => {
+    const parser = createPtyLogParser()
+    let buf = ''
+    buf = parser.append(buf, 'a\x1b[')
+    buf = parser.append(buf, '32mPASS\x1b[0m\r')
+    buf = parser.append(buf, '\nnext\x1b]0;title\x1b')
+    buf = parser.append(buf, '\\ok\x9d633;D')
+    buf = parser.append(buf, '\x07done')
+    expect(buf).toBe('aPASS\nnextokdone')
+
+    // Split clear-screen ESC[2 + J resets prior buffer
+    buf = parser.append(buf, 'stale\x1b[2')
+    buf = parser.append(buf, 'Jfresh')
+    expect(buf).toBe('fresh')
+
+    // Oversized (>4 KiB) unterminated OSC enters discard mode without leaking tail to text
+    buf = parser.append(buf, `\x1b]0;${'x'.repeat(5000)}`)
+    buf = parser.append(buf, 'still-hidden\x07visible')
+    expect(buf).toBe('freshvisible')
+  })
 })
 
 describe('MobilePreviewLogs lifecycle and control guard', () => {
@@ -202,10 +227,19 @@ describe('MobilePreviewLogs lifecycle and control guard', () => {
     await vi.waitFor(() => expect(attach).toHaveBeenCalledWith('p-1'))
 
     for (const cb of dataListeners) {
-      cb({ id: 'p-1', data: '\x1b[32mbuild ok\x1b[0m\r\n' })
+      cb({ id: 'p-1', data: '\x1b[32mbuild ' })
+      cb({ id: 'p-1', data: 'ok\x1b[0m\r\n' })
     }
     flush()
     expect(screen.getByLabelText('Read-only terminal log tail').textContent).toContain('build ok')
+
+    // Unterminated escape before exit does not swallow synthetic exit banner.
+    for (const cb of dataListeners) cb({ id: 'p-1', data: '\x1b[' })
+    for (const cb of exitListeners) cb({ id: 'p-1', code: 0, disconnected: false })
+    flush()
+    expect(screen.getByLabelText('Read-only terminal log tail').textContent).toContain(
+      '[Process exited]'
+    )
 
     // Switching to Shell 2 detaches p-1 without ever calling close.
     fireEvent.click(screen.getByRole('button', { name: 'Shell 2' }))

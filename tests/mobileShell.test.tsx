@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@solidjs/testing-library'
-import { createSignal, flush } from 'solid-js'
+import { createRoot, createSignal, flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ExtensionUiOverlay } from '../src/components/ExtensionUiOverlay'
 import { MobileInbox } from '../src/components/mobile/MobileInbox'
 import { groupMobileInbox } from '../src/components/mobile/mobileInboxGrouping'
 import { ConfirmGateDock } from '../src/components/workbench/ConfirmGateDock'
+import { useCoreSlashCommands } from '../src/components/workbench/useCoreSlashCommands'
+import type { useOpenPiSession } from '../src/hooks/useOpenPiSession'
 import {
   type MobileSurface,
   resetExtensionUiStore,
@@ -238,5 +240,28 @@ describe('MobileShell gate routing partition & Inbox inline approvals', () => {
     })
     expect(unloaded.needsYouQuestions[0]?.session).toBeNull()
     expect(unloaded.needsYouQuestions[0]?.targetPath).toBe('durable://99')
+  })
+
+  it('omits desktop-only /map and /btw commands on mobile and routes /settings and /resume', () => {
+    const onOpenSettings = vi.fn()
+    const onOpenResumeDialog = vi.fn()
+    const fakeSession = { ready: {}, models: [], thinkingLevel: 'off' } as unknown as ReturnType<
+      typeof useOpenPiSession
+    >
+    createRoot((dispose) => {
+      const cmds = useCoreSlashCommands(fakeSession, {
+        onConnectProvider: () => {},
+        onOpenSettings,
+        onOpenResumeDialog,
+      })()
+      const slashes = cmds.map((c) => c.slash)
+      expect(slashes).not.toContain('map')
+      expect(slashes).not.toContain('btw')
+      cmds.find((c) => c.slash === 'settings')?.onSelect('')
+      cmds.find((c) => c.slash === 'resume')?.onSelect('')
+      dispose()
+    })
+    expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    expect(onOpenResumeDialog).toHaveBeenCalledTimes(1)
   })
 })

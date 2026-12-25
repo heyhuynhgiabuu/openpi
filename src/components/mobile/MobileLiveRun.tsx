@@ -58,8 +58,8 @@ export function MobileLiveRun(props: MobileLiveRunProps) {
   const taskAgents = useTaskAgents(() => props.memos.cwd())
   const coreCommands = useCoreSlashCommands(props.session, {
     onConnectProvider: props.onConnectProvider,
-    onOpenSessionMap: () => undefined,
-    onSideQuestion: () => undefined,
+    onOpenSettings: props.onOpenSettings,
+    onOpenResumeDialog: props.onBack,
   })
   const reportError = (err: unknown) =>
     props.session.setError(err instanceof Error ? err.message : String(err))

@@ -12,8 +12,10 @@ export function useCoreSlashCommands(
   session: ReturnType<typeof useOpenPiSession>,
   actions: {
     onConnectProvider: () => void
-    onOpenSessionMap: () => void
-    onSideQuestion: (question?: string) => void
+    onOpenSessionMap?: () => void
+    onSideQuestion?: (question?: string) => void
+    onOpenSettings?: () => void
+    onOpenResumeDialog?: () => void
   }
 ) {
   return createMemo<CoreSlashCommand[]>(() =>
@@ -26,6 +28,10 @@ export function useCoreSlashCommands(
         document.dispatchEvent(new CustomEvent('openpi:open-model-picker'))
       },
       onOpenSettings: () => {
+        if (actions.onOpenSettings) {
+          actions.onOpenSettings()
+          return
+        }
         document.dispatchEvent(
           new CustomEvent('openpi:open-customizations', { detail: { tab: 'settings' } })
         )
@@ -34,6 +40,10 @@ export function useCoreSlashCommands(
       onLogout: () => actions.onConnectProvider(),
       onNewSession: () => void session.createNewSession(),
       onOpenResumeDialog: () => {
+        if (actions.onOpenResumeDialog) {
+          actions.onOpenResumeDialog()
+          return
+        }
         // The sidebar's session search is the resume picker — the Homescreen
         // no longer lists sessions.
         document.dispatchEvent(new CustomEvent('openpi:focus-sidebar-search'))
@@ -56,8 +66,8 @@ export function useCoreSlashCommands(
         if (next) void session.selectModel(next)
       },
       onSetSessionName: (name) => void session.setSessionName(name),
-      onOpenSessionMap: () => actions.onOpenSessionMap(),
-      onSideQuestion: (question) => actions.onSideQuestion(question),
+      onOpenSessionMap: () => actions.onOpenSessionMap?.(),
+      onSideQuestion: (question) => actions.onSideQuestion?.(question),
       onShowSessionInfo: async () => {
         const info = (await session.getSessionInfo()) as {
           sessionFile: string | null
@@ -129,6 +139,10 @@ export function useCoreSlashCommands(
         window.alert(msg)
       },
       onPrefillInput: (text) => session.setInput(text),
-    })
+    }).filter(
+      (cmd) =>
+        (cmd.slash !== 'map' || Boolean(actions.onOpenSessionMap)) &&
+        (cmd.slash !== 'btw' || Boolean(actions.onSideQuestion))
+    )
   )
 }

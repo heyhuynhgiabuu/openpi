@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library'
-import { flush } from 'solid-js'
+import { flush, untrack } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useComposerTextareaKeyboard } from '../src/components/composer/useComposerTextareaKeyboard'
 import { MobileDiffReview } from '../src/components/mobile/MobileDiffReview'
+import { buildGitReviewItems } from '../src/components/review/reviewCardHelpers'
+import { computeReviewItemFingerprint, markReviewPathSeen } from '../src/lib/reviewSeenState'
 
 vi.mock('../src/components/review/ReviewFileCard', () => ({
   ReviewFileCard: (props: {
@@ -11,17 +13,21 @@ vi.mock('../src/components/review/ReviewFileCard', () => ({
     diffStyle: string
     expanded: boolean
     seenStatus?: string
-  }) => (
-    <div
-      data-testid="review-card"
-      data-path={props.item.path}
-      data-diff-style={props.diffStyle}
-      data-expanded={String(props.expanded)}
-      data-seen={props.seenStatus ?? ''}
-    >
-      {props.item.path}
-    </div>
-  ),
+  }) => {
+    const mountedPath = untrack(() => props.item.path)
+    return (
+      <div
+        data-testid="review-card"
+        data-mounted-path={mountedPath}
+        data-path={props.item.path}
+        data-diff-style={props.diffStyle}
+        data-expanded={String(props.expanded)}
+        data-seen={props.seenStatus ?? ''}
+      >
+        {props.item.path}
+      </div>
+    )
+  },
 }))
 
 const originalOpenPi = Object.getOwnPropertyDescriptor(window, 'openpi')
@@ -32,6 +38,17 @@ afterEach(() => {
   else Reflect.deleteProperty(window, 'openpi')
   vi.restoreAllMocks()
 })
+
+const emptyAgentReview = {
+  changes: [],
+  error: null,
+  keep: async () => {},
+  revert: async () => {},
+  keepHunk: async () => {},
+  revertHunk: async () => {},
+  clear: async () => {},
+  revertAll: async () => {},
+}
 
 describe('MobileDiffReview unified-only contract', () => {
   it('forces unified diff, expands only one file, supports Prev/Next, file sheet, and Mark Seen', async () => {
@@ -54,20 +71,10 @@ describe('MobileDiffReview unified-only contract', () => {
         onFileTreeChanged: () => () => {},
       },
     })
-    const agentReview = {
-      changes: [],
-      error: null,
-      keep: async () => {},
-      revert: async () => {},
-      keepHunk: async () => {},
-      revertHunk: async () => {},
-      clear: async () => {},
-      revertAll: async () => {},
-    }
     render(() => (
       <MobileDiffReview
         cwd="/repo"
-        agentReview={agentReview}
+        agentReview={emptyAgentReview}
         comments={[]}
         onAddComment={() => {}}
         onRemoveComment={() => {}}
@@ -85,10 +92,73 @@ describe('MobileDiffReview unified-only contract', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next file' }))
     flush()
     expect(screen.getByTestId('review-card').getAttribute('data-path')).toBe('b.ts')
+    // Keyed <For> remounts ReviewFileCard so mount-captured filePath matches the active file.
+    expect(screen.getByTestId('review-card').getAttribute('data-mounted-path')).toBe('b.ts')
 
     fireEvent.click(screen.getByRole('button', { name: 'Mark Seen' }))
     flush()
     expect(screen.getByRole('button', { name: 'Seen' })).toBeTruthy()
+  })
+
+  it('re-checks seen files via ensureGitDiff and does not reset Unseen filter when initialPath is set', async () => {
+    const getDiff = vi.fn(async (p: string) => ({
+      path: p,
+      oldContent: 'old',
+      newContent: 'new-updated',
+      patch: '@@ -1 +1 @@\n-old\n+new-updated',
+      binary: false,
+    }))
+    const fileA = {
+      path: 'a.ts',
+      status: 'M' as const,
+      staged: false,
+      added: 1,
+      removed: 1,
+    }
+    const [itemA] = buildGitReviewItems([fileA])
+    if (itemA) {
+      markReviewPathSeen('/repo-seen', 'git', 'a.ts', {
+        ...computeReviewItemFingerprint(itemA, null),
+        diffHash: 'stale-hash',
+      })
+    }
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        git: {
+          getStatus: vi.fn(async () => ({
+            branch: 'main',
+            files: [
+              fileA,
+              { path: 'b.ts', status: 'modified', staged: false, additions: 1, deletions: 1 },
+            ],
+          })),
+          getDiff,
+        },
+        getReviewSeen: vi.fn(async () => ({})),
+        setReviewSeen: vi.fn(async () => undefined),
+        clearReviewSeen: vi.fn(async () => undefined),
+        onFileTreeChanged: () => () => {},
+      },
+    })
+    render(() => (
+      <MobileDiffReview
+        cwd="/repo-seen"
+        initialPath="b.ts"
+        agentReview={emptyAgentReview}
+        comments={[]}
+        onAddComment={() => {}}
+        onRemoveComment={() => {}}
+        fileContentFor={() => null}
+        ensureFileContent={async () => null}
+        onBack={() => {}}
+      />
+    ))
+    await vi.waitFor(() => expect(getDiff).toHaveBeenCalledWith('a.ts', '/repo-seen'))
+    const unseenBtn = screen.getByRole('button', { name: /^Unseen/ })
+    fireEvent.click(unseenBtn)
+    flush()
+    expect(unseenBtn.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('preserves initialPath across async gitStatus resolution instead of falling back to first file', async () => {
@@ -106,21 +176,11 @@ describe('MobileDiffReview unified-only contract', () => {
         onFileTreeChanged: () => () => {},
       },
     })
-    const agentReview = {
-      changes: [],
-      error: null,
-      keep: async () => {},
-      revert: async () => {},
-      keepHunk: async () => {},
-      revertHunk: async () => {},
-      clear: async () => {},
-      revertAll: async () => {},
-    }
     render(() => (
       <MobileDiffReview
         cwd="/repo"
         initialPath="b.ts"
-        agentReview={agentReview}
+        agentReview={emptyAgentReview}
         comments={[]}
         onAddComment={() => {}}
         onRemoveComment={() => {}}
