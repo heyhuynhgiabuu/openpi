@@ -44,10 +44,11 @@ export function RemoteDevicesList(props: RemoteDevicesListProps) {
         const ms = Date.parse(d.expiresAt)
         if (Number.isFinite(ms) && ms > now && ms < earliest) earliest = ms
       }
-      return Number.isFinite(earliest) ? Math.min(MAX_TIMER_MS, Math.max(50, earliest - now)) : null
+      return Number.isFinite(earliest) ? earliest : null
     },
-    (delay) => {
-      if (delay === null) return
+    (earliest) => {
+      if (earliest === null) return
+      const delay = Math.min(MAX_TIMER_MS, Math.max(50, earliest - Date.now()))
       const timer = setTimeout(() => setNowMs(Date.now()), delay)
       return () => clearTimeout(timer)
     }

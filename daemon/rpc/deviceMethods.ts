@@ -10,16 +10,12 @@ import {
   MIN_VIEWER_DEVICE_TTL_MINUTES,
 } from '../../server/remote/viewerInvites'
 import type { RemoteDevice } from '../../src/lib/ipc'
-import type { SseHub } from '../../server/remote/sse'
 import { defineRpcMethod, DEFAULT_RPC_MAX_BODY_BYTES, RpcError, type RpcMethodSpec } from './types'
 
 export interface DeviceRpcDeps {
   readonly auth: RemoteAuth
   readonly deviceStore: RemoteDeviceStore
   readonly localAttachDeviceId?: number
-  readonly hub?: Pick<SseHub, 'sendToDevice'>
-  readonly isControlEnabled?: () => boolean
-  readonly onDeviceRoleChanged?: (deviceId: number, role: DeviceRole) => void
 }
 
 const emptyObjectSchema = z.object({}).strict()
@@ -168,12 +164,6 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
               'Cannot demote the last active owner device.'
             )
           }
-          deps.onDeviceRoleChanged?.(deviceId, role)
-          deps.hub?.sendToDevice(deviceId, 'control_update', {
-            controlEnabled: deps.isControlEnabled?.() ?? true,
-            hasActiveSession: false,
-            deviceRole: role,
-          })
           return { ok: true, deviceId, role }
         },
       }),
