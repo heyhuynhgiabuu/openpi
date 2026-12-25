@@ -1,5 +1,5 @@
 import { ExternalLink, Globe, Plus, Trash2 } from '@/lib/icons'
-import { createSignal, For, Show } from 'solid-js'
+import { createSignal, createTrackedEffect, For, Show } from 'solid-js'
 import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
 import type { DevPreviewListResult } from '../lib/ipc/devPreview'
 
@@ -14,6 +14,23 @@ export function DevPreviewPopover(props: DevPreviewPopoverProps) {
   const [error, setError] = createSignal<string | null>(null)
   const [slug, setSlug] = createSignal('')
   const [port, setPort] = createSignal('')
+  let wrapRef: HTMLDivElement | undefined
+
+  createTrackedEffect(() => {
+    if (!open()) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (wrapRef && event.target instanceof Node && !wrapRef.contains(event.target)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  })
 
   const available = () => Boolean(window.openpi?.devPreview)
   const canMutate = () => runtimeCapabilities().controlEnabled && available()
@@ -79,7 +96,7 @@ export function DevPreviewPopover(props: DevPreviewPopoverProps) {
 
   return (
     <Show when={available()}>
-      <div class="dev-preview-popover-wrap">
+      <div class="dev-preview-popover-wrap" ref={wrapRef}>
         <button
           type="button"
           class="session-subheader-icon-btn"

@@ -1,9 +1,11 @@
 import { generateKeyPairSync, sign as cryptoSign } from 'node:crypto'
 import http from 'node:http'
+import net from 'node:net'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startDevPreviewProxy } from '../daemon/devPreviewProxy'
 import { DevPreviewStore } from '../daemon/devPreviewStore'
+import { MAX_CONCURRENT_WS_TUNNELS } from '../daemon/devPreviewWs'
 import { runMigrations } from '../server/session/sessionMigration'
 import { sendRaw } from './daemonRpcHarness'
 
@@ -145,7 +147,96 @@ describe('DevPreviewProxy dedicated Cloudflare Access AUD enforcement', () => {
         req.end(payload.slice(40 * 1024))
       })
       expect(text).toBe(`len:${Buffer.byteLength(payload)}:START123`)
+
+      // Cross-site POST is blocked with 403 before reaching upstream.
+      const csrfRes = await sendRaw(
+        proxy.port,
+        'POST',
+        '/chunked',
+        {
+          host: `p-upload.localhost:${proxy.port}`,
+          origin: 'https://evil.example',
+          'sec-fetch-site': 'cross-site',
+        },
+        'bad'
+      )
+      expect(csrfRes.status).toBe(403)
     } finally {
+      await proxy.stop()
+      await new Promise<void>((resolve) => {
+        upstream.close(() => resolve())
+        upstream.closeAllConnections()
+      })
+      await db.close()
+    }
+  })
+
+  it('handles constructor header on WS upgrade without crashing and caps concurrent burst upgrades at 64', async () => {
+    const upstreamSockets = new Set<net.Socket>()
+    const upstream = http.createServer((_req, res) => {
+      res.writeHead(200)
+      res.end('ok')
+    })
+    upstream.on('connection', (s) => {
+      upstreamSockets.add(s)
+      s.once('close', () => upstreamSockets.delete(s))
+    })
+    upstream.on('upgrade', (_req, socket) => {
+      socket.write(
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nConstructor: evil\r\n\r\n'
+      )
+    })
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', () => resolve()))
+    const addr = upstream.address()
+    const upstreamPort = addr && typeof addr === 'object' ? addr.port : 0
+
+    const db = await openNodeSqliteDatabase(':memory:')
+    await runMigrations(db)
+    const store = new DevPreviewStore(db)
+    await store.upsert({ slug: 'burst', port: upstreamPort, label: 'Burst' })
+
+    const proxy = await startDevPreviewProxy({
+      port: 0,
+      baseDomain: 'localhost',
+      store,
+      getBlockedPorts: () => new Set(),
+    })
+
+    const wsKey = Buffer.alloc(16, 3).toString('base64')
+    const rawUpgrade = [
+      'GET /ws HTTP/1.1',
+      `Host: p-burst.localhost:${proxy.port}`,
+      `Origin: http://p-burst.localhost:${proxy.port}`,
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      'Sec-WebSocket-Version: 13',
+      `Sec-WebSocket-Key: ${wsKey}`,
+      '',
+      '',
+    ].join('\r\n')
+
+    const clientSockets: net.Socket[] = []
+    try {
+      const results = await Promise.all(
+        Array.from(
+          { length: MAX_CONCURRENT_WS_TUNNELS + 5 },
+          () =>
+            new Promise<string>((resolve, reject) => {
+              const sock = net.connect({ host: '127.0.0.1', port: proxy.port, family: 4 })
+              clientSockets.push(sock)
+              sock.once('connect', () => sock.write(rawUpgrade))
+              sock.once('data', (chunk) => resolve(chunk.toString('utf8')))
+              sock.once('error', reject)
+            })
+        )
+      )
+      const switched = results.filter((r) => r.includes('101 Switching Protocols'))
+      const rejected = results.filter((r) => r.includes('503 Too Many Connections'))
+      expect(switched.length).toBe(MAX_CONCURRENT_WS_TUNNELS)
+      expect(rejected.length).toBe(5)
+    } finally {
+      for (const s of clientSockets) s.destroy()
+      for (const s of [...upstreamSockets]) s.destroy()
       await proxy.stop()
       await new Promise<void>((resolve) => {
         upstream.close(() => resolve())

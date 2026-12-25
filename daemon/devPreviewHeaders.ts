@@ -77,8 +77,9 @@ function collectConnectionTokens(raw: string | string[] | undefined): ReadonlySe
 
 function isSafeHeaderValue(value: string | readonly string[] | undefined): boolean {
   if (value === undefined) return false
-  const ok = (s: string) => !BAD_HEADER_VALUE_RE.test(s) && !s.includes('\0')
-  return typeof value === 'string' ? ok(value) : value.every(ok)
+  const ok = (s: unknown): s is string =>
+    typeof s === 'string' && !BAD_HEADER_VALUE_RE.test(s) && !s.includes('\0')
+  return typeof value === 'string' ? ok(value) : Array.isArray(value) && value.every(ok)
 }
 
 function shouldStripUpstreamHeader(name: string, connectionTokens: ReadonlySet<string>): boolean {
@@ -224,6 +225,37 @@ export function validatePreviewRequestTarget(rawUrl: string | undefined): string
     return null
   }
   return target
+}
+
+export function checkPreviewHttpOrigin(
+  request: IncomingMessage,
+  expectedOrigin: string
+): { readonly ok: true } | { readonly ok: false; readonly status: 403; readonly error: string } {
+  const method = (request.method ?? 'GET').toUpperCase()
+  const rawOrigin = request.headers.origin
+  if (rawOrigin !== undefined) {
+    if (
+      typeof rawOrigin !== 'string' ||
+      rawOrigin.trim().toLowerCase() !== expectedOrigin.toLowerCase()
+    ) {
+      return { ok: false, status: 403, error: 'origin_mismatch' }
+    }
+  }
+  const rawSite = request.headers['sec-fetch-site']
+  if (typeof rawSite === 'string') {
+    const site = rawSite.trim().toLowerCase()
+    if (site && site !== 'same-origin' && site !== 'none') {
+      const mode =
+        typeof request.headers['sec-fetch-mode'] === 'string'
+          ? request.headers['sec-fetch-mode'].trim().toLowerCase()
+          : ''
+      const isSafeTopLevelNav = (method === 'GET' || method === 'HEAD') && mode === 'navigate'
+      if (!isSafeTopLevelNav) {
+        return { ok: false, status: 403, error: 'cross_site_forbidden' }
+      }
+    }
+  }
+  return { ok: true }
 }
 
 export function validateWsUpgradeRequest(

@@ -3,13 +3,14 @@ import type { Duplex } from 'node:stream'
 import { createCfAccessVerifier, enforceCfAccessHttp, type CfAccessConfig } from './cfAccess'
 import {
   buildPreviewOrigin,
+  checkPreviewHttpOrigin,
   parsePreviewHostSlug,
   sanitizeDownstreamHeaders,
   sanitizeUpstreamHeaders,
   validatePreviewRequestTarget,
 } from './devPreviewHeaders'
 import { isDevPreviewPortBlocked, type DevPreviewStore } from './devPreviewStore'
-import { handleDevPreviewUpgrade } from './devPreviewWs'
+import { connectLoopbackSocket, handleDevPreviewUpgrade } from './devPreviewWs'
 
 const UPSTREAM_REQUEST_TIMEOUT_MS = 30_000
 
@@ -40,114 +41,11 @@ function sendPlain(response: ServerResponse, status: number, text: string): void
   response.end(text)
 }
 
-function forwardHttpAttempt(
-  request: IncomingMessage,
-  response: ServerResponse,
-  params: {
-    readonly host: '127.0.0.1' | '::1'
-    readonly family: 4 | 6
-    readonly port: number
-    readonly targetPath: string
-    readonly previewOrigin: string
-    readonly bodyBuffer: Buffer | null
-  }
-): Promise<'ok' | 'econnrefused' | 'error'> {
-  return new Promise((resolve) => {
-    const targetHostHeader =
-      params.family === 6 ? `[::1]:${params.port}` : `127.0.0.1:${params.port}`
-    const headers = sanitizeUpstreamHeaders(request.headers, targetHostHeader)
-    let settled = false
-    const done = (result: 'ok' | 'econnrefused' | 'error') => {
-      if (settled) return
-      settled = true
-      resolve(result)
-    }
-
-    const upstreamReq = http.request(
-      {
-        hostname: params.host,
-        family: params.family,
-        port: params.port,
-        method: request.method ?? 'GET',
-        path: params.targetPath,
-        headers,
-        timeout: UPSTREAM_REQUEST_TIMEOUT_MS,
-      },
-      (upstreamRes) => {
-        const sanitized = sanitizeDownstreamHeaders(
-          upstreamRes.headers,
-          params.port,
-          params.previewOrigin
-        )
-        response.writeHead(upstreamRes.statusCode ?? 502, sanitized)
-        upstreamRes.pipe(response)
-        upstreamRes.once('end', () => done('ok'))
-        upstreamRes.once('error', () => {
-          if (!response.writableEnded) response.destroy()
-          done('error')
-        })
-      }
-    )
-
-    upstreamReq.once('timeout', () => {
-      upstreamReq.destroy(new Error('Upstream dev server timed out'))
-    })
-    upstreamReq.once('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'ECONNREFUSED' && !response.headersSent) {
-        done('econnrefused')
-        return
-      }
-      sendPlain(response, 502, 'Dev preview upstream unavailable')
-      done('error')
-    })
-
-    response.once('close', () => {
-      if (!upstreamReq.destroyed) upstreamReq.destroy()
-    })
-
-    if (params.bodyBuffer !== null) {
-      upstreamReq.end(params.bodyBuffer)
-    } else {
-      request.pipe(upstreamReq)
-    }
-  })
-}
-
-function readSmallRequestBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | null> {
-  const method = (request.method ?? 'GET').toUpperCase()
-  if (method === 'GET' || method === 'HEAD') return Promise.resolve(Buffer.alloc(0))
-  const rawCl = request.headers['content-length']
-  if (
-    request.headers['transfer-encoding'] !== undefined ||
-    typeof rawCl !== 'string' ||
-    !/^\d+$/.test(rawCl.trim())
-  ) {
-    return Promise.resolve(null)
-  }
-  const cl = Number(rawCl.trim())
-  if (!Number.isSafeInteger(cl) || cl > maxBytes) return Promise.resolve(null)
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = []
-    let total = 0
-    const onData = (chunk: Buffer) => {
-      total += chunk.byteLength
-      if (total > maxBytes) {
-        request.off('data', onData)
-        resolve(null)
-        return
-      }
-      chunks.push(chunk)
-    }
-    request.on('data', onData)
-    request.once('end', () => resolve(Buffer.concat(chunks)))
-    request.once('error', () => resolve(null))
-  })
-}
-
 export async function startDevPreviewProxy(
   options: DevPreviewProxyOptions
 ): Promise<RunningDevPreviewProxy> {
   const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
+  const activeTunnels = new Set<Duplex>()
   const activeSockets = new Set<Duplex>()
   let actualPort = options.port
 
@@ -166,36 +64,79 @@ export async function startDevPreviewProxy(
         sendPlain(response, 400, 'Invalid request target')
         return
       }
+      const previewOrigin = buildPreviewOrigin(parsedHost.slug, options.baseDomain, actualPort)
+      const originCheck = checkPreviewHttpOrigin(request, previewOrigin)
+      if (!originCheck.ok) {
+        sendPlain(response, originCheck.status, originCheck.error)
+        return
+      }
       const entry = await options.store.get(parsedHost.slug)
       if (!entry || isDevPreviewPortBlocked(entry.port, options.getBlockedPorts())) {
         sendPlain(response, 404, 'Dev preview not found')
         return
       }
 
-      const previewOrigin = buildPreviewOrigin(parsedHost.slug, options.baseDomain, actualPort)
-      // Buffer small bodies (<= 64 KiB) so ECONNREFUSED on 127.0.0.1 can safely retry ::1.
-      const bodyBuffer = await readSmallRequestBody(request, 64 * 1024)
-      const first = await forwardHttpAttempt(request, response, {
-        host: '127.0.0.1',
-        family: 4,
-        port: entry.port,
-        targetPath,
-        previewOrigin,
-        bodyBuffer,
-      })
-      if (first === 'econnrefused') {
-        const second = await forwardHttpAttempt(request, response, {
-          host: '::1',
-          family: 6,
-          port: entry.port,
-          targetPath,
-          previewOrigin,
-          bodyBuffer,
-        })
-        if (second === 'econnrefused') {
-          sendPlain(response, 502, 'Dev preview upstream unavailable')
-        }
+      // Dial 127.0.0.1 -> ::1 BEFORE touching `request` so chunked/large/GET bodies stream intact on IPv6.
+      let dialed: Awaited<ReturnType<typeof connectLoopbackSocket>>
+      try {
+        dialed = await connectLoopbackSocket(entry.port)
+      } catch {
+        sendPlain(response, 502, 'Dev preview upstream unavailable')
+        return
       }
+      if (request.destroyed || response.destroyed) {
+        dialed.socket.destroy()
+        return
+      }
+
+      const headers = sanitizeUpstreamHeaders(request.headers, dialed.hostHeader)
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const done = () => {
+          if (settled) return
+          settled = true
+          resolve()
+        }
+        const upstreamReq = http.request(
+          {
+            hostname: dialed.host,
+            family: dialed.family,
+            port: entry.port,
+            method: request.method ?? 'GET',
+            path: targetPath,
+            headers,
+            agent: false,
+            createConnection: () => dialed.socket,
+            timeout: UPSTREAM_REQUEST_TIMEOUT_MS,
+          },
+          (upstreamRes) => {
+            const sanitized = sanitizeDownstreamHeaders(
+              upstreamRes.headers,
+              entry.port,
+              previewOrigin
+            )
+            response.writeHead(upstreamRes.statusCode ?? 502, sanitized)
+            upstreamRes.pipe(response)
+            upstreamRes.once('end', done)
+            upstreamRes.once('error', () => {
+              if (!response.writableEnded) response.destroy()
+              done()
+            })
+          }
+        )
+        upstreamReq.once('timeout', () => {
+          upstreamReq.destroy(new Error('Upstream dev server timed out'))
+        })
+        upstreamReq.once('error', () => {
+          sendPlain(response, 502, 'Dev preview upstream unavailable')
+          done()
+        })
+        response.once('close', () => {
+          if (!upstreamReq.destroyed) upstreamReq.destroy()
+          done()
+        })
+        request.pipe(upstreamReq)
+      })
     } catch {
       sendPlain(response, 500, 'Dev preview proxy error')
     }
@@ -209,6 +150,7 @@ export async function startDevPreviewProxy(
         getPreviewPort: () => actualPort,
         getBlockedPorts: options.getBlockedPorts,
         cfAccess,
+        activeTunnels,
         activeSockets,
       },
       request,
@@ -239,6 +181,7 @@ export async function startDevPreviewProxy(
           if (!sock.destroyed) sock.destroy()
         }
         activeSockets.clear()
+        activeTunnels.clear()
         server.close((err) => (err ? reject(err) : resolve()))
         server.closeAllConnections()
       }),

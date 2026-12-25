@@ -24,6 +24,17 @@ describe('Live Dev Preview daemon config fail-closed validation', () => {
       previewBaseDomain: 'localhost',
     })
     expect(local.success).toBe(true)
+
+    const localWithMainCfAccess = daemonConfigSchema.safeParse({
+      port: 8788,
+      trustProxy: true,
+      allowedOrigins: ['https://coca.hbuu.tech'],
+      cfAccessTeam: 'myteam.cloudflareaccess.com',
+      cfAccessAud: 'aud-coca-main',
+      previewPort: 8790,
+      previewBaseDomain: 'localhost',
+    })
+    expect(localWithMainCfAccess.success).toBe(true)
   })
 
   it('rejects missing pairs, missing/reused CF Access AUD, port collisions, and allowedOrigins collisions', () => {

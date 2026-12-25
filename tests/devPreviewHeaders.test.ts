@@ -1,6 +1,7 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import {
+  checkPreviewHttpOrigin,
   parsePreviewHostSlug,
   rewriteLoopbackLocation,
   sanitizeDownstreamHeaders,
@@ -132,5 +133,34 @@ describe('devPreviewHeaders sanitization and validation', () => {
     expect(check({ headers: { 'content-length': '12' } }).ok).toBe(false)
     expect(check({ url: '//evil.com/ws' }).ok).toBe(false)
     expect(check({ url: '/ws\r\nX-Injected: 1' }).ok).toBe(false)
+  })
+
+  it('enforces Origin and Sec-Fetch-Site on preview HTTP requests while allowing top-level GET navigations', () => {
+    const checkHttp = (method: string, headers: Record<string, string | undefined>) =>
+      checkPreviewHttpOrigin(
+        // SAFETY: stub supplies only method/headers accessed by checkPreviewHttpOrigin.
+        { method, headers } as unknown as IncomingMessage,
+        'https://p-web.hbuu.tech'
+      )
+
+    expect(
+      checkHttp('GET', { 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'navigate' })
+    ).toEqual({ ok: true })
+    expect(
+      checkHttp('GET', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })
+    ).toEqual({ ok: true })
+    expect(
+      checkHttp('POST', {
+        origin: 'https://p-web.hbuu.tech',
+        'sec-fetch-site': 'same-origin',
+      })
+    ).toEqual({ ok: true })
+    expect(
+      checkHttp('POST', { origin: 'https://evil.test', 'sec-fetch-site': 'cross-site' }).ok
+    ).toBe(false)
+    expect(checkHttp('POST', { origin: 'null' }).ok).toBe(false)
+    expect(checkHttp('GET', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors' }).ok).toBe(
+      false
+    )
   })
 })

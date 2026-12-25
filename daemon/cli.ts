@@ -126,7 +126,9 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
       ? {
           port: cfg.previewPort,
           baseDomain: cfg.previewBaseDomain,
-          cfAccess: resolveCfAccessPair(cfg.cfAccessTeam, cfg.previewCfAccessAud),
+          cfAccess: cfg.previewCfAccessAud
+            ? resolveCfAccessPair(cfg.cfAccessTeam, cfg.previewCfAccessAud)
+            : undefined,
         }
       : undefined
 
