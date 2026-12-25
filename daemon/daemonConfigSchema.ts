@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { DEFAULT_DAEMON_PORT, normalizeAllowedOrigins } from './bind'
 import { normalizeCfAccessTeam } from './cfAccess'
 import { hasControlChars } from './cliFlags'
+import { parsePreviewHostSlug } from './devPreviewHeaders'
 
 const HEX_64_RE = /^[0-9a-fA-F]{64}$/
 const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
@@ -170,9 +171,11 @@ export const daemonConfigSchema = z
       }
     }
     if (cfg.previewBaseDomain && cfg.allowedOrigins) {
+      const base = cfg.previewBaseDomain
       const collides = cfg.allowedOrigins.some((origin) => {
         try {
-          return new URL(origin).hostname.toLowerCase() === cfg.previewBaseDomain
+          const host = new URL(origin).hostname.toLowerCase()
+          return host === base || parsePreviewHostSlug(host, base) !== null
         } catch {
           return false
         }
@@ -181,7 +184,7 @@ export const daemonConfigSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['previewBaseDomain'],
-          message: 'previewBaseDomain must not match an allowedOrigins hostname',
+          message: 'previewBaseDomain must not collide with an allowedOrigins hostname',
         })
       }
     }

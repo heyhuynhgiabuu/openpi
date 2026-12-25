@@ -59,17 +59,19 @@ describe('Live Dev Preview daemon config fail-closed validation', () => {
         previewBaseDomain: 'localhost',
       }).success
     ).toBe(false)
-    // previewBaseDomain matching allowedOrigins hostname fails closed.
-    expect(
-      daemonConfigSchema.safeParse({
-        allowedOrigins: ['https://hbuu.tech'],
-        cfAccessTeam: 'myteam.cloudflareaccess.com',
-        cfAccessAud: 'aud-main',
-        previewPort: 8790,
-        previewBaseDomain: 'hbuu.tech',
-        previewCfAccessAud: 'aud-preview',
-      }).success
-    ).toBe(false)
+    // previewBaseDomain matching allowedOrigins hostname or p-<slug>.<baseDomain> fails closed.
+    for (const origin of ['https://hbuu.tech', 'https://p-app.hbuu.tech']) {
+      expect(
+        daemonConfigSchema.safeParse({
+          allowedOrigins: [origin],
+          cfAccessTeam: 'myteam.cloudflareaccess.com',
+          cfAccessAud: 'aud-main',
+          previewPort: 8790,
+          previewBaseDomain: 'hbuu.tech',
+          previewCfAccessAud: 'aud-preview',
+        }).success
+      ).toBe(false)
+    }
     // Wildcards, schemes, and IPs are rejected.
     expect(
       daemonConfigSchema.safeParse({ previewPort: 8790, previewBaseDomain: '*.hbuu.tech' }).success

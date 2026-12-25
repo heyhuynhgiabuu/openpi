@@ -127,6 +127,7 @@ export async function handleDevPreviewUpgrade(
     writeRawHttpError(clientSocket, 404, 'Not Found')
     return
   }
+  if (clientSocket.destroyed) return
 
   let upstream: Socket
   let targetHostHeader: string
@@ -136,6 +137,10 @@ export async function handleDevPreviewUpgrade(
     targetHostHeader = dialed.hostHeader
   } catch {
     writeRawHttpError(clientSocket, 502, 'Bad Gateway')
+    return
+  }
+  if (clientSocket.destroyed) {
+    upstream.destroy()
     return
   }
 
@@ -171,6 +176,10 @@ export async function handleDevPreviewUpgrade(
       if (buffer.byteLength > MAX_WS_HEADER_BYTES) cleanup()
       return
     }
+    if (sepIdx > MAX_WS_HEADER_BYTES) {
+      cleanup()
+      return
+    }
     handshakeDone = true
     clearTimeout(timer)
     upstream.off('data', onData)
@@ -179,16 +188,26 @@ export async function handleDevPreviewUpgrade(
       cleanup()
       return
     }
-    const sanitized = sanitizeDownstreamHeaders(parsed.headers, entry.port, previewOrigin, {
-      keepUpgradeHeaders: true,
-    })
     if (parsed.statusCode !== 101) {
+      const errHeaders = sanitizeDownstreamHeaders(parsed.headers, entry.port, previewOrigin, {
+        keepUpgradeHeaders: false,
+      })
+      delete errHeaders['content-length']
       if (!clientSocket.destroyed) {
-        clientSocket.end(serializeHeaders(parsed.statusLine, { ...sanitized, connection: 'close' }))
+        clientSocket.end(
+          serializeHeaders(parsed.statusLine, {
+            ...errHeaders,
+            connection: 'close',
+            'content-length': '0',
+          })
+        )
       }
       upstream.destroy()
       return
     }
+    const sanitized = sanitizeDownstreamHeaders(parsed.headers, entry.port, previewOrigin, {
+      keepUpgradeHeaders: true,
+    })
     const rest = buffer.subarray(sepIdx + 4)
     clientSocket.write(serializeHeaders(parsed.statusLine, sanitized))
     if (rest.byteLength > 0) clientSocket.write(rest)

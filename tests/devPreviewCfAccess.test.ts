@@ -91,4 +91,67 @@ describe('DevPreviewProxy dedicated Cloudflare Access AUD enforcement', () => {
       await db.close()
     }
   })
+
+  it('streams chunked POST bodies larger than 64 KiB intact without truncation', async () => {
+    const upstream = http.createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (c: Buffer) => chunks.push(c))
+      req.on('end', () => {
+        const body = Buffer.concat(chunks)
+        res.writeHead(200, { 'content-type': 'text/plain' })
+        res.end(`len:${body.byteLength}:${body.subarray(0, 8).toString('utf8')}`)
+      })
+    })
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', () => resolve()))
+    const addr = upstream.address()
+    const upstreamPort = addr && typeof addr === 'object' ? addr.port : 0
+
+    const db = await openNodeSqliteDatabase(':memory:')
+    await runMigrations(db)
+    const store = new DevPreviewStore(db)
+    await store.upsert({ slug: 'upload', port: upstreamPort, label: 'Upload' })
+
+    const proxy = await startDevPreviewProxy({
+      port: 0,
+      baseDomain: 'localhost',
+      store,
+      getBlockedPorts: () => new Set(),
+    })
+
+    const payload = `START123${'x'.repeat(80 * 1024)}`
+    try {
+      const text = await new Promise<string>((resolve, reject) => {
+        const req = http.request(
+          {
+            host: '127.0.0.1',
+            port: proxy.port,
+            method: 'POST',
+            path: '/chunked',
+            headers: {
+              host: `p-upload.localhost:${proxy.port}`,
+              'transfer-encoding': 'chunked',
+            },
+          },
+          (res) => {
+            let out = ''
+            res.on('data', (c: Buffer) => {
+              out += c.toString('utf8')
+            })
+            res.on('end', () => resolve(out))
+          }
+        )
+        req.on('error', reject)
+        req.write(payload.slice(0, 40 * 1024))
+        req.end(payload.slice(40 * 1024))
+      })
+      expect(text).toBe(`len:${Buffer.byteLength(payload)}:START123`)
+    } finally {
+      await proxy.stop()
+      await new Promise<void>((resolve) => {
+        upstream.close(() => resolve())
+        upstream.closeAllConnections()
+      })
+      await db.close()
+    }
+  })
 })

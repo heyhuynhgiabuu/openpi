@@ -116,19 +116,29 @@ function forwardHttpAttempt(
 function readSmallRequestBody(request: IncomingMessage, maxBytes: number): Promise<Buffer | null> {
   const method = (request.method ?? 'GET').toUpperCase()
   if (method === 'GET' || method === 'HEAD') return Promise.resolve(Buffer.alloc(0))
-  const cl = Number(request.headers['content-length'] ?? '')
-  if (!Number.isFinite(cl) || cl < 0 || cl > maxBytes) return Promise.resolve(null)
+  const rawCl = request.headers['content-length']
+  if (
+    request.headers['transfer-encoding'] !== undefined ||
+    typeof rawCl !== 'string' ||
+    !/^\d+$/.test(rawCl.trim())
+  ) {
+    return Promise.resolve(null)
+  }
+  const cl = Number(rawCl.trim())
+  if (!Number.isSafeInteger(cl) || cl > maxBytes) return Promise.resolve(null)
   return new Promise((resolve) => {
     const chunks: Buffer[] = []
     let total = 0
-    request.on('data', (chunk: Buffer) => {
+    const onData = (chunk: Buffer) => {
       total += chunk.byteLength
       if (total > maxBytes) {
+        request.off('data', onData)
         resolve(null)
         return
       }
       chunks.push(chunk)
-    })
+    }
+    request.on('data', onData)
     request.once('end', () => resolve(Buffer.concat(chunks)))
     request.once('error', () => resolve(null))
   })
