@@ -29,7 +29,11 @@ export type PtyClose = z.infer<typeof ptyCloseSchema>
 export const ptyDataSchema = z.object({ id: z.string(), data: z.string() })
 export type PtyData = z.infer<typeof ptyDataSchema>
 
-export const ptyExitSchema = z.object({ id: z.string(), code: z.number() })
+export const ptyExitSchema = z.object({
+  id: z.string(),
+  code: z.number(),
+  disconnected: z.boolean().optional(),
+})
 export type PtyExit = z.infer<typeof ptyExitSchema>
 
 // ─── Output log ─────────────────────────────────────────────────────────────

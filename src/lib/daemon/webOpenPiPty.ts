@@ -37,8 +37,9 @@ export function createWebPtyClient(
   const emitData = (id: string, data: string): void => {
     for (const cb of [...dataListeners]) cb({ id, data })
   }
-  const emitExit = (id: string, code: number): void => {
-    for (const cb of [...exitListeners]) cb({ id, code })
+  const emitExit = (id: string, code: number, disconnected?: boolean): void => {
+    for (const cb of [...exitListeners])
+      cb(disconnected ? { id, code, disconnected } : { id, code })
   }
   const clearReconnect = (id: string): void => {
     const t = reconnecting.get(id)
@@ -71,7 +72,7 @@ export function createWebPtyClient(
     if (disposed || reconnecting.has(ptyId) || gen !== genOf(ptyId)) return
     if (attempt >= MAX_RECONNECT_ATTEMPTS) {
       lastDims.delete(ptyId)
-      emitExit(ptyId, -1)
+      emitExit(ptyId, -1, true)
       return
     }
     const timer = setTimeout(() => {

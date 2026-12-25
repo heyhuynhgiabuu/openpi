@@ -63,12 +63,22 @@ export function restoreWorkspaceTerminals(
     .catch(() => [])
 }
 
+export function formatTerminalExitBanner(disconnected?: boolean): string {
+  return disconnected
+    ? '\r\n[Connection lost — reopen tab or terminal panel to reconnect]\r\n'
+    : '\r\n[Process exited]\r\n'
+}
+
 export function formatTerminalOpenError(err: unknown, cwd: string): string {
   if (err instanceof DaemonRpcError && err.code === 'workspace_not_allowed') {
-    const safeCwd = stripUnsafeTerminalControls(cwd) || '(unknown workspace)'
-    return `Terminal unavailable: "${safeCwd}" is not a registered workspace. Switch to a registered workspace or run: coca workspace add "${safeCwd}"`
+    const safeCwd = stripUnsafeTerminalControls(cwd)
+    if (safeCwd.trim().length > 0) {
+      const quoted = safeCwd.replaceAll("'", "'\\''")
+      return `Terminal unavailable: "${safeCwd}" is not a registered workspace. Switch to a registered workspace or run: coca workspace add '${quoted}'`
+    }
+    return 'Terminal unavailable: workspace is not registered. Switch to a registered workspace or register it with coca workspace add.'
   }
-  return `Failed to open terminal: ${String(err)}`
+  return `Failed to open terminal: ${stripUnsafeTerminalControls(String(err))}`
 }
 
 export function terminalLabel(cwd: string, isRemote = isRemoteWorkspaceKey(cwd)): string {
