@@ -1,6 +1,8 @@
 import { render } from '@solidjs/web'
-import { createSignal, flush, untrack } from 'solid-js'
+import { createSignal, flush } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TerminalPane } from '../src/components/terminal/TerminalPane'
+import { TerminalPanel } from '../src/components/terminal/TerminalPanel'
 import {
   formatTerminalExitBanner,
   formatTerminalOpenError,
@@ -44,7 +46,12 @@ vi.mock('@xterm/addon-webgl', () => ({
 vi.mock('../src/components/terminal/terminalSelectionBridge', () => ({
   attachTerminalSelectionBridge: () => ({ sync() {}, dispose() {} }),
 }))
+vi.mock('../src/components/terminal/OutputPane', () => ({ OutputPane: () => <div /> }))
+vi.mock('../src/components/terminal/TerminalSelectionAction', () => ({
+  TerminalSelectionAction: () => null,
+}))
 
+// SAFETY: jsdom lacks ResizeObserver; TerminalPane only calls observe/unobserve/disconnect.
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -63,9 +70,6 @@ afterEach(() => {
   else Reflect.deleteProperty(window, 'openpi')
   vi.useRealTimers()
   resetRuntimeCapabilities()
-  vi.doUnmock('../src/components/terminal/TerminalPane')
-  vi.doUnmock('../src/components/terminal/OutputPane')
-  vi.doUnmock('../src/components/terminal/TerminalSelectionAction')
   flush()
 })
 
@@ -115,7 +119,6 @@ describe('TerminalPane exited guard, disconnect reconnect, and error copy', () =
   })
 
   it('writes [Process exited] without attach/create/detach/close when mounted with exited=true', async () => {
-    const { TerminalPane } = await import('../src/components/terminal/TerminalPane')
     const [attach, create, detach, close] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()]
     mockOpenPiPty({ attach, create, detach, close })
     const host = document.body.appendChild(document.createElement('div'))
@@ -124,7 +127,7 @@ describe('TerminalPane exited guard, disconnect reconnect, and error copy', () =
       () => <TerminalPane id="t-exited" ptyId={ptyId} exited cwd="/repo" isVisible />,
       host
     )
-    await vi.waitFor(() => expect(written).toEqual(['\r\n[Process exited]\r\n']))
+    await vi.waitFor(() => expect(written).toEqual([formatTerminalExitBanner(false)]))
     expect([attach.mock.calls.length, create.mock.calls.length]).toEqual([0, 0])
     dispose()
     flush()
@@ -132,7 +135,6 @@ describe('TerminalPane exited guard, disconnect reconnect, and error copy', () =
   })
 
   it('writes sanitized single-quoted workspace_not_allowed guidance when pty.create fails', async () => {
-    const { TerminalPane } = await import('../src/components/terminal/TerminalPane')
     mockOpenPiPty({
       create: vi.fn(async () => {
         throw new DaemonRpcError(403, 'workspace_not_allowed', 'Workspace is not authorized')
@@ -153,69 +155,26 @@ describe('TerminalPane exited guard, disconnect reconnect, and error copy', () =
     dispose()
   })
 
-  it('keeps disconnected tabs reattachable on remount while locking confirmed exits', async () => {
-    const { TerminalPane } = await import('../src/components/terminal/TerminalPane')
-    const ptyId = '00000000-0000-4000-8000-000000000066'
-    const exitBox: { emit?: (payload: PtyExit) => void } = {}
-    const [onExit, attach, detach] = [vi.fn(), vi.fn(async () => ptyId), vi.fn()]
-    mockOpenPiPty({
-      attach,
-      create: vi.fn(async () => 'unexpected-create'),
-      detach,
-      close: vi.fn(),
-      onExit: (cb: (payload: PtyExit) => void) => ((exitBox.emit = cb), () => delete exitBox.emit),
-    })
-    const host = document.body.appendChild(document.createElement('div'))
-    const dispose1 = render(
-      () => <TerminalPane id="t-disc" ptyId={ptyId} cwd="/repo" isVisible onExit={onExit} />,
-      host
-    )
-    await vi.waitFor(() => expect(exitBox.emit).toBeDefined())
-    exitBox.emit?.({ id: ptyId, code: -1, disconnected: true })
-    expect(written.at(-1)).toBe(formatTerminalExitBanner(true))
-    expect(onExit).not.toHaveBeenCalled()
-    dispose1()
-    expect(detach).not.toHaveBeenCalled()
-    const dispose2 = render(
-      () => <TerminalPane id="t-disc" ptyId={ptyId} cwd="/repo" isVisible onExit={onExit} />,
-      host
-    )
-    await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(2))
-    exitBox.emit?.({ id: ptyId, code: 0 })
-    expect(written.at(-1)).toBe(formatTerminalExitBanner(false))
-    expect(onExit).toHaveBeenCalledWith('t-disc')
-    dispose2()
-  })
-
-  it('passes exited=true when TerminalPanel closes and reopens after a confirmed shell exit', async () => {
-    vi.resetModules()
-    const seenProps: Array<{ ptyId?: string; exited?: boolean }> = []
-    vi.doMock('../src/components/terminal/OutputPane', () => ({ OutputPane: () => <div /> }))
-    vi.doMock('../src/components/terminal/TerminalSelectionAction', () => ({
-      TerminalSelectionAction: () => null,
-    }))
-    vi.doMock('../src/components/terminal/TerminalPane', () => ({
-      TerminalPane: (p: {
-        id: string
-        ptyId?: string
-        exited?: boolean
-        onExit?: (id: string) => void
-      }) => {
-        seenProps.push({ ptyId: untrack(() => p.ptyId), exited: untrack(() => p.exited) })
-        return <button class="stub-exit" onClick={() => p.onExit?.(p.id)} />
-      },
-    }))
-    const { TerminalPanel } = await import('../src/components/terminal/TerminalPanel')
+  it('reattaches disconnected tabs on panel reopen while locking confirmed exits across real TerminalPanel', async () => {
     const ptyId = '00000000-0000-4000-8000-000000000077'
+    const exitBox: { emit?: (payload: PtyExit) => void } = {}
+    const [attach, create, detach, close] = [
+      vi.fn(async () => ptyId),
+      vi.fn(async () => 'should-not-spawn'),
+      vi.fn(),
+      vi.fn(),
+    ]
     mockOpenPiPty({
       list: vi.fn(async () => [
         { id: ptyId, cwd: '/repo', cols: 80, rows: 24, createdAt: 1, alive: true, exitCode: null },
       ]),
-      attach: vi.fn(async () => ptyId),
-      create: vi.fn(async () => 'should-not-spawn'),
-      detach: vi.fn(),
-      close: vi.fn(),
+      attach,
+      create,
+      detach,
+      close,
+      onExit: (cb: (payload: PtyExit) => void) => ((exitBox.emit = cb), () => delete exitBox.emit),
     })
+
     const [isOpen, setIsOpen] = createSignal(true)
     const host = document.body.appendChild(document.createElement('div'))
     const dispose = render(
@@ -224,14 +183,31 @@ describe('TerminalPane exited guard, disconnect reconnect, and error copy', () =
       ),
       host
     )
-    await vi.waitFor(() => expect(seenProps.at(-1)).toEqual({ ptyId, exited: false }))
-    host.querySelector<HTMLButtonElement>('.stub-exit')?.click()
+    await vi.waitFor(() => expect(exitBox.emit).toBeDefined())
+    expect(attach).toHaveBeenCalledTimes(1)
+
+    // Network disconnect does NOT mark tab exited: closing and reopening reattaches to the live PTY.
+    exitBox.emit?.({ id: ptyId, code: -1, disconnected: true })
+    expect(written.at(-1)).toBe(formatTerminalExitBanner(true))
+    setIsOpen(false)
     flush()
+    expect(detach).not.toHaveBeenCalled()
+    setIsOpen(true)
+    flush()
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(2))
+
+    // Confirmed shell exit marks tab exited: reopening writes [Process exited] without attach or create.
+    exitBox.emit?.({ id: ptyId, code: 0 })
+    expect(written.at(-1)).toBe(formatTerminalExitBanner(false))
+    written.length = 0
     setIsOpen(false)
     flush()
     setIsOpen(true)
     flush()
-    expect(seenProps.at(-1)).toEqual({ ptyId, exited: true })
+    await vi.waitFor(() => expect(written).toEqual([formatTerminalExitBanner(false)]))
+    expect([attach.mock.calls.length, create.mock.calls.length, close.mock.calls.length]).toEqual([
+      2, 0, 0,
+    ])
     dispose()
   })
 
@@ -265,6 +241,7 @@ describe('TerminalPane exited guard, disconnect reconnect, and error copy', () =
       }),
       buildPtyAttachWsUrl: () => 'ws://127.0.0.1/pty',
     }
+    // SAFETY: test doubles implement only the client/WebSocket surface used by createWebPtyClient.
     const pty = createWebPtyClient(client as unknown as DaemonClient, {
       webSocketCtor: MiniWs as unknown as typeof WebSocket,
     })

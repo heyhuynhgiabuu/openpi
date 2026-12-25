@@ -173,7 +173,7 @@ export function TerminalPane(props: Props) {
       fitAddon = nextFitAddon
       setTerminalReady(true)
       if (untrack(() => props.exited)) {
-        nextTerm.write('\r\n[Process exited]\r\n')
+        nextTerm.write(formatTerminalExitBanner(false))
         return
       }
       const { cols, rows } = nextTerm
