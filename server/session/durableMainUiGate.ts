@@ -53,7 +53,7 @@ export function createMainExtensionUiGate(deps: {
 }): MainExtensionUiGate {
   const pendingUi = new Map<string, PendingEntry>()
   const durableGates = new Map<string, PendingUiGateSummary>()
-  const inFlightOpens = new Set<string>()
+  const inFlightOpens = new Map<string, symbol>()
   let openGeneration = 0
   let resolveDurable: ((response: ExtensionUiResponse) => Promise<boolean>) | null = null
 
@@ -148,12 +148,13 @@ export function createMainExtensionUiGate(deps: {
     onDurableGateOpened(gate: PendingUiGateSummary): void {
       if (deps.isGateConversationAllowed) {
         const gen = openGeneration
-        inFlightOpens.add(gate.gateId)
+        const token = Symbol()
+        inFlightOpens.set(gate.gateId, token)
         void Promise.resolve()
           .then(() => deps.isGateConversationAllowed?.(gate.conversationId))
           .catch(() => false)
           .then((allowed) => {
-            if (gen !== openGeneration || !inFlightOpens.has(gate.gateId)) return
+            if (gen !== openGeneration || inFlightOpens.get(gate.gateId) !== token) return
             inFlightOpens.delete(gate.gateId)
             if (!allowed) return
             admitAndEmitGate(gate)

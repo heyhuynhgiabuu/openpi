@@ -36,6 +36,7 @@ function makeFakeReq(headers: Record<string, string> = {}) {
   // SAFETY: fake request provides only the fields accessed by attachment HTTP handlers.
   return Object.assign(new EventEmitter(), {
     headers,
+    rawHeaders: Object.entries(headers).flat(),
     method: 'GET',
     destroy: vi.fn(),
   }) as unknown as IncomingMessage
@@ -58,17 +59,19 @@ describe('registered-workspace extra boundaries', () => {
     )
     const regDir = regRow?.workspace_path ?? ''
     const now = new Date().toISOString()
-    await sessionIndex.upsertDurableSession({
-      path: 'durable://10',
-      sessionId: 'd-10',
-      durableConversationId: 10,
-      rootConversationId: 10,
-      cwd: regDir,
-      workspacePath: regDir,
-      title: 'Del',
-      createdAt: now,
-      updatedAt: now,
-    })
+    const seedDel = async () =>
+      sessionIndex.upsertDurableSession({
+        path: 'durable://10',
+        sessionId: 'd-10',
+        durableConversationId: 10,
+        rootConversationId: 10,
+        cwd: regDir,
+        workspacePath: regDir,
+        title: 'Del',
+        createdAt: now,
+        updatedAt: now,
+      })
+    await seedDel()
     await sessionIndex.markDurableSessionsDeleted(['durable://10'], now)
 
     expect((await call('sessions.openMeta', { conversationId: 8 })).status).toBe(200)
@@ -173,6 +176,62 @@ describe('registered-workspace extra boundaries', () => {
       putRes as unknown as ServerResponse
     )
     expect(putRes.status()).toBe(404)
+
+    const throwTicket = attachments.mintTicket(1, {
+      conversationId: 1,
+      fileName: 'err.txt',
+      mimeType: 'text/plain',
+      maxBytes: 4,
+    })
+    let authCalls = 0
+    const mkPut = (
+      ticket: string,
+      onAuth: () => Promise<boolean>,
+      res = makeFakeResponse(),
+      req = makeFakeReq({ 'content-type': 'text/plain', 'content-length': '2' })
+    ) => ({
+      res,
+      req,
+      run: () =>
+        handleAttachmentPutStream(
+          {
+            attachments,
+            isControlEnabled: () => true,
+            isDeviceActive: async () => true,
+            isAuthorizedConversation: onAuth,
+          },
+          ticket,
+          req,
+          // SAFETY: fake response provides only members read on 401/500 abort exits.
+          res as unknown as ServerResponse
+        ),
+    })
+    const errPut = mkPut(throwTicket.ticket, async () =>
+      (authCalls += 1) === 2 ? Promise.reject(new Error('db closed')) : true
+    )
+    const errP = errPut.run()
+    await new Promise((r) => setTimeout(r, 10))
+    errPut.req.emit('data', Buffer.from('hi'))
+    errPut.req.emit('end')
+    await errP
+    expect([errPut.res.status(), attachments.list(1)]).toEqual([500, []])
+
+    let revCalls = 0
+    const revTicket = attachments.mintTicket(1, {
+      conversationId: 1,
+      fileName: 'rev.txt',
+      mimeType: 'text/plain',
+      maxBytes: 4,
+    })
+    const revPut = mkPut(revTicket.ticket, async () =>
+      (revCalls += 1) === 2 ? (attachments.dropDevice(1), true) : true
+    )
+    const revP = revPut.run()
+    await new Promise((r) => setTimeout(r, 10))
+    revPut.req.emit('data', Buffer.from('hi'))
+    revPut.req.emit('end')
+    await revP
+    expect([revPut.res.status(), attachments.list(1)]).toEqual([401, []])
 
     const searchExt = createCocaSearchExtension({
       searchIndex,

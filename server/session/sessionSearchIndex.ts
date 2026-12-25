@@ -199,6 +199,7 @@ export function createSessionSearchIndex(db: SqliteDatabase, prefix = 'pi_'): Se
       if (!(await hasTable(db, 'session_search_fts'))) return []
       const limit = Math.min(Math.max(input.limit ?? 15, 1), 50)
       const hasSessions = await hasTable(db, 'sessions')
+      if (!hasSessions && input.registeredWorkspacesOnly) return []
       const hasConvs = await hasTable(db, conversationsTable)
       const targetConvId = input.conversationId
       const isConvScoped = targetConvId !== undefined

@@ -239,27 +239,29 @@ export async function handleAttachmentPutStream(
         }
         finished = true
         closeFd()
-        const denied = revoked
-          ? { status: 401 as const, error: 'unauthorized' }
-          : await checkUploadDeviceAccess(deps, consumed.deviceId)
-        const authorized =
-          !revoked && !denied && (await deps.isAuthorizedConversation(conversationId))
-        if (revoked || denied || !authorized) {
+        const failEnd = (status: number, error: string) => {
           unlinkQuietly(reserved.tempPath)
           reserved.release()
-          const status = revoked ? 401 : denied ? denied.status : 404
-          respond(response, status, { error: 'upload_aborted' }, { closeConnection: true })
+          respond(response, status, { error }, { closeConnection: true })
           done()
-          return
+        }
+        let denied: { status: 401 | 403; error: string } | null
+        let authorized = false
+        try {
+          denied = revoked
+            ? { status: 401, error: 'unauthorized' }
+            : await checkUploadDeviceAccess(deps, consumed.deviceId)
+          authorized = !revoked && !denied && (await deps.isAuthorizedConversation(conversationId))
+        } catch {
+          return failEnd(revoked ? 401 : 500, revoked ? 'unauthorized' : 'upload_failed')
+        }
+        if (revoked || denied || !authorized) {
+          return failEnd(revoked ? 401 : denied ? denied.status : 404, 'upload_aborted')
         }
         try {
           fs.renameSync(reserved.tempPath, reserved.filePath)
         } catch {
-          unlinkQuietly(reserved.tempPath)
-          reserved.release()
-          respond(response, 500, { error: 'upload_commit_failed' }, { closeConnection: true })
-          done()
-          return
+          return failEnd(500, 'upload_commit_failed')
         }
         committed = true
         const attachment = deps.attachments.toSummary(

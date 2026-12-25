@@ -88,8 +88,14 @@ export function createDurableUiGateController(deps: {
   onSkipPreApplyTurn?: (conversationId: number) => Promise<void> | void
 }): DurableUiGateController {
   const emittedInProcess = new Map<string, PendingUiGateSummary>()
-  const isAllowed = async (id: number) =>
-    !deps.isGateConversationAllowed || (await deps.isGateConversationAllowed(id))
+  const isAllowed = async (id: number): Promise<boolean> => {
+    if (!deps.isGateConversationAllowed) return true
+    try {
+      return Boolean(await deps.isGateConversationAllowed(id))
+    } catch {
+      return false
+    }
+  }
   async function pruneAndList(ctx: Context): Promise<PendingUiGateSummary[]> {
     const harness = deps.getHarness()
     if (!harness) return []
@@ -260,7 +266,7 @@ export function createDurableUiGateController(deps: {
           outcome.wakeQueue,
           closedSummaries,
           ctx,
-          deps.isGateConversationAllowed
+          isAllowed
         )
       }
 
@@ -280,13 +286,15 @@ export function createDurableUiGateController(deps: {
 
   async function emitActiveGates(ctx: Context, force: boolean): Promise<PendingUiGateSummary[]> {
     const active = await pruneAndList(ctx)
+    const allowed: PendingUiGateSummary[] = []
     for (const gate of active) {
       if (!(await isAllowed(gate.conversationId))) continue
+      allowed.push(gate)
       if (force || !emittedInProcess.has(gate.gateId)) {
         emittedInProcess.set(gate.gateId, gate)
         deps.onGateOpened?.(gate)
       }
     }
-    return active
+    return allowed
   }
 }

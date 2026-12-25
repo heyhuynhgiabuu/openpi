@@ -104,6 +104,7 @@ describe('registered-workspace durable gate replay and resolution', () => {
     // SAFETY: test double supplies only the DurableMainHostDeps slices read by createDurableMainActivity.
     const hostDeps = {
       log: vi.fn(),
+      unifiedDb: db2,
       isWorkspaceRegistered: (wsPath: string) => isWorkspaceRegistered(db2.db, wsPath),
     } as unknown as DurableMainHostDeps
     const activityHost = createDurableMainActivity({
@@ -175,5 +176,108 @@ describe('registered-workspace durable gate replay and resolution', () => {
     expect(activityHost.snapshot().some((e) => e.conversationId === cUnreg.conversationId)).toBe(
       false
     )
+  })
+
+  it('rehydrates a parked subagent gate without getHarness self-deadlock and fails closed when isWorkspaceRegistered throws', async () => {
+    const root = mkTmp('coca-rw-subgate-')
+    const regWs = path.join(root, 'reg')
+    const outsideFile = path.join(root, 'sub-out.txt')
+    fs.mkdirSync(regWs, { recursive: true })
+    const dbPath = path.join(root, 'coca.sqlite')
+    const faux = fauxProvider()
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('subagent', { task: 'write outside' }, { id: 'sr-1' })], {
+        stopReason: 'toolUse',
+      }),
+      fauxAssistantMessage(
+        [fauxToolCall('write', { path: outsideFile, content: 'ok' }, { id: 'sw-1' })],
+        { stopReason: 'toolUse' }
+      ),
+      fauxAssistantMessage([{ type: 'text', text: 'child done' }]),
+      fauxAssistantMessage([{ type: 'text', text: 'root done' }]),
+    ])
+    const models = createModels()
+    models.setProvider(faux.provider)
+    const modelRef = { provider: faux.getModel().provider, modelId: faux.getModel().id }
+
+    const db1 = await openUnifiedDatabase(dbPath)
+    const idx1 = await SessionIndexStore.open(db1.db)
+    await idx1.upsertWorkspace(regWs)
+    const h1 = await openMultiDurableHarness({
+      storage: db1.storage,
+      models,
+      useLocalDaemon: false,
+      codemode: false,
+      subagents: true,
+      sandbox: 'off',
+    })
+    const parent = await h1.createConversation({ cwd: regWs, model: modelRef })
+    const now = new Date().toISOString()
+    await idx1.upsertDurableSession({
+      path: durableSessionPath(parent.conversationId),
+      sessionId: `d-${parent.conversationId}`,
+      cwd: regWs,
+      workspacePath: regWs,
+      title: 'Parent',
+      createdAt: now,
+      updatedAt: now,
+      durableConversationId: parent.conversationId,
+      rootConversationId: parent.conversationId,
+    })
+    void h1.prompt(parent.conversationId, 'delegate', 'req-sub-deadlock').catch(() => undefined)
+    await expect
+      .poll(async () => (await h1.listPendingUiGates()).length, { timeout: 5_000 })
+      .toBe(1)
+    const [childGate] = await h1.listPendingUiGates()
+    if (!childGate) throw new Error('expected parked subagent gate')
+    await h1.close()
+    await db1.close()
+
+    const db2 = await openUnifiedDatabase(dbPath)
+    const idx2 = await SessionIndexStore.open(db2.db)
+    let resolveHarness: (h: typeof h1) => void = () => undefined
+    const harnessReady = new Promise<typeof h1>((r) => (resolveHarness = r))
+    let shouldThrow = false
+    // SAFETY: test double supplies only the DurableMainHostDeps slices read by createDurableMainActivity.
+    const hostDeps = {
+      log: vi.fn(),
+      unifiedDb: db2,
+      isWorkspaceRegistered: async (wsPath: string) => {
+        if (shouldThrow) throw new Error('sqlite locked')
+        return isWorkspaceRegistered(db2.db, wsPath)
+      },
+    } as unknown as DurableMainHostDeps
+    const activityHost = createDurableMainActivity({
+      getHarness: () => harnessReady,
+      sessionIndex: idx2,
+      hostDeps,
+      emitSidecarMessage: vi.fn(),
+    })
+    const h2 = await openMultiDurableHarness({
+      storage: db2.storage,
+      models,
+      useLocalDaemon: false,
+      codemode: false,
+      subagents: true,
+      sandbox: 'off',
+      isGateConversationAllowed: activityHost.isGateConversationAllowed,
+      onUiGateOpened: (g) => activityHost.uiGate.onDurableGateOpened(g),
+      onUiGateClosed: (g) => activityHost.uiGate.onDurableGateClosed(g),
+    })
+    resolveHarness(h2)
+    cleanupFns.push(async () => {
+      await activityHost.close()
+      await h2.close()
+      await db2.close()
+    })
+    // Must complete without deadlocking while harnessReady was pending during openMultiDurableHarness init.
+    expect((await h2.replayPendingUiGates()).map((g) => g.gateId)).toEqual([childGate.gateId])
+    shouldThrow = true
+    expect(await h2.replayPendingUiGates()).toEqual([])
+    shouldThrow = false
+    expect(await activityHost.uiGate.resolveAsync({ id: childGate.gateId, confirmed: true })).toBe(
+      true
+    )
+    await expect.poll(() => fs.existsSync(outsideFile), { timeout: 5_000 }).toBe(true)
   })
 })

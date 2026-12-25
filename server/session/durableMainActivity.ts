@@ -4,9 +4,11 @@
  * durableMainHost.ts under the 300-LOC file budget.
  */
 import path from 'node:path'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ExtensionUiContext } from '../../src/lib/extensionUiTypes'
 import type { SidecarMessage } from '../pi/hostProtocol'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import { resolveSubagentOwnershipInStore } from '../pi/durable/subagentOwnership'
 import { durableSessionPath } from './durablePath'
 import { createDurableActivity, type DurableActivity } from './durableActivity'
 import { createMainExtensionUiGate, type MainExtensionUiGate } from './durableMainUiGate'
@@ -42,10 +44,11 @@ export function createDurableMainActivity(deps: {
     if (deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
       rootId = conversationId
     } else {
-      const harness = await deps.getHarness().catch(() => null)
-      const owned = harness
-        ? await harness.resolveSubagentOwnership(conversationId).catch(() => null)
-        : null
+      const owned = await resolveSubagentOwnershipInStore(
+        deps.hostDeps.unifiedDb.storage,
+        conversationId,
+        BACKGROUND_CONTEXT
+      ).catch(() => null)
       rootId = owned?.rootConversationId ?? null
     }
     if (rootId === null) return false
@@ -57,7 +60,12 @@ export function createDurableMainActivity(deps: {
       return false
     }
     const wsPath = deps.sessionIndex.getDurableWorkspacePath(rootPath)
-    return Boolean(wsPath && (await deps.hostDeps.isWorkspaceRegistered(wsPath)))
+    if (!wsPath) return false
+    try {
+      return Boolean(await deps.hostDeps.isWorkspaceRegistered(wsPath))
+    } catch {
+      return false
+    }
   }
   const activity = createDurableActivity({
     getHarness: deps.getHarness,
