@@ -5,9 +5,10 @@ import type { PtySessionInfo } from '../../lib/ipc/api'
 import type { Message } from '../../types/session'
 import { ArtifactPreview } from '../ArtifactPreview'
 import { extractArtifactsFromMessages } from '../conversation/artifactMeta'
+import { MobileLivePreviews } from './MobileLivePreviews'
 import { appendPtyLogChunk, createPtyLogParser } from './mobilePtyLog'
 
-export type MobilePreviewTab = 'artifacts' | 'logs'
+export type MobilePreviewTab = 'artifacts' | 'live' | 'logs'
 
 export interface MobilePreviewLogsProps {
   cwd: string
@@ -137,6 +138,14 @@ export function MobilePreviewLogs(props: MobilePreviewLogsProps) {
           </button>
           <button
             type="button"
+            class={`mobile-seg-btn${tab() === 'live' ? ' is-active' : ''}`}
+            aria-pressed={tab() === 'live' ? 'true' : 'false'}
+            onClick={() => setTab('live')}
+          >
+            Live
+          </button>
+          <button
+            type="button"
             class={`mobile-seg-btn${tab() === 'logs' ? ' is-active' : ''}`}
             aria-pressed={tab() === 'logs' ? 'true' : 'false'}
             onClick={() => setTab('logs')}
@@ -181,6 +190,10 @@ export function MobilePreviewLogs(props: MobilePreviewLogsProps) {
             {(id) => <ArtifactPreview artifactId={id()} />}
           </Show>
         </div>
+      </Show>
+
+      <Show when={tab() === 'live'}>
+        <MobileLivePreviews cwd={props.cwd} />
       </Show>
 
       <Show when={tab() === 'logs'}>

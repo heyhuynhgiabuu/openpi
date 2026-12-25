@@ -9,6 +9,12 @@ import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
 import type { DaemonLockHandle } from './lock'
 
+export interface DevPreviewConfig {
+  readonly port: number
+  readonly baseDomain: string
+  readonly cfAccess?: CfAccessConfig
+}
+
 export interface OpenPiDaemonOptions {
   readonly dataDir?: string
   readonly host?: string
@@ -16,6 +22,7 @@ export interface OpenPiDaemonOptions {
   readonly socketPath?: string
   readonly localPort?: number
   readonly localSocketPath?: string
+  readonly preview?: DevPreviewConfig
   readonly localAttachToken?: boolean
   readonly allowNonLoopback?: boolean
   readonly allowedOrigins?: readonly string[]
@@ -41,6 +48,7 @@ export interface RunningOpenPiDaemon {
   readonly socketPath?: string
   readonly localPort?: number
   readonly localSocketPath?: string
+  readonly previewPort?: number
   readonly controlSocketPath?: string
   readonly cipherSource: HeadlessCipherSource
   readonly auth: RemoteAuth

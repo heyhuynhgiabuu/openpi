@@ -5,6 +5,19 @@ import { normalizeCfAccessTeam } from './cfAccess'
 import { hasControlChars } from './cliFlags'
 
 const HEX_64_RE = /^[0-9a-fA-F]{64}$/
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/
+
+function isValidPreviewBaseDomain(value: string): boolean {
+  if (value.length === 0 || value.length > 220) return false
+  if (value.includes('://') || value.includes(':') || value.includes('/') || value.includes('*')) {
+    return false
+  }
+  if (value.startsWith('.') || value.endsWith('.') || IPV4_RE.test(value)) return false
+  if (value === 'localhost') return true
+  const labels = value.split('.')
+  return labels.length >= 2 && labels.every((label) => DNS_LABEL_RE.test(label))
+}
 
 const nonEmptyCleanString = z
   .string()
@@ -69,6 +82,17 @@ export const daemonConfigSchema = z
     cfAccessAud: nonEmptyCleanString
       .refine((v) => !/\s/.test(v), { message: 'cfAccessAud must not contain whitespace' })
       .optional(),
+    previewPort: z.number().int().min(0).max(65535).optional(),
+    previewBaseDomain: nonEmptyCleanString
+      .transform((v) => v.toLowerCase())
+      .refine(isValidPreviewBaseDomain, {
+        message:
+          'previewBaseDomain must be a lowercase DNS domain (e.g. example.com or localhost) without scheme, port, or wildcard',
+      })
+      .optional(),
+    previewCfAccessAud: nonEmptyCleanString
+      .refine((v) => !/\s/.test(v), { message: 'previewCfAccessAud must not contain whitespace' })
+      .optional(),
   })
   .strict()
   .superRefine((cfg, ctx) => {
@@ -112,6 +136,70 @@ export const daemonConfigSchema = z
         path: [cfg.cfAccessTeam ? 'cfAccessAud' : 'cfAccessTeam'],
         message: 'cfAccessTeam and cfAccessAud must both be set together',
       })
+    }
+    const hasPreviewPort = cfg.previewPort !== undefined
+    const hasPreviewDomain = cfg.previewBaseDomain !== undefined
+    if (hasPreviewPort !== hasPreviewDomain) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasPreviewPort ? 'previewBaseDomain' : 'previewPort'],
+        message: 'previewPort and previewBaseDomain must both be set together',
+      })
+    }
+    if (cfg.previewCfAccessAud && (!cfg.cfAccessTeam || !cfg.previewBaseDomain)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['previewCfAccessAud'],
+        message: 'previewCfAccessAud requires both cfAccessTeam and previewBaseDomain',
+      })
+    }
+    if (cfg.previewBaseDomain && cfg.previewBaseDomain !== 'localhost') {
+      if (!cfg.cfAccessTeam || !cfg.previewCfAccessAud) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [!cfg.cfAccessTeam ? 'cfAccessTeam' : 'previewCfAccessAud'],
+          message: 'Remote previewBaseDomain requires both cfAccessTeam and previewCfAccessAud',
+        })
+      }
+      if (cfg.previewCfAccessAud && cfg.cfAccessAud && cfg.previewCfAccessAud === cfg.cfAccessAud) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['previewCfAccessAud'],
+          message: 'previewCfAccessAud must be distinct from cfAccessAud',
+        })
+      }
+    }
+    if (cfg.previewBaseDomain && cfg.allowedOrigins) {
+      const collides = cfg.allowedOrigins.some((origin) => {
+        try {
+          return new URL(origin).hostname.toLowerCase() === cfg.previewBaseDomain
+        } catch {
+          return false
+        }
+      })
+      if (collides) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['previewBaseDomain'],
+          message: 'previewBaseDomain must not match an allowedOrigins hostname',
+        })
+      }
+    }
+    if (cfg.previewPort !== undefined && cfg.previewPort > 0) {
+      if (!cfg.socketPath && cfg.previewPort === effectivePort) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['previewPort'],
+          message: `previewPort (${cfg.previewPort}) must not equal primary port (${effectivePort})`,
+        })
+      }
+      if (cfg.localPort !== undefined && cfg.localPort > 0 && cfg.previewPort === cfg.localPort) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['previewPort'],
+          message: `previewPort (${cfg.previewPort}) must not equal localPort (${cfg.localPort})`,
+        })
+      }
     }
   })
 

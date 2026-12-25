@@ -17,6 +17,7 @@ import type { ConversationAttachmentStore } from './attachmentStore'
 import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
 import type { DaemonBindSpec } from './bind'
 import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
+import { createDevPreviewLifecycle } from './devPreviewListener'
 import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
@@ -28,6 +29,7 @@ import {
   buildDaemonRpc,
   isAuthorizedLocalAttachmentSession,
   isAuthorizedWritableSession,
+  subscribeDeviceLifecycle,
 } from './remoteWiring'
 import { buildAttachmentRpcMethods } from './rpc/attachmentMethods'
 import { buildArtifactRpcMethods } from './rpc/artifactMethods'
@@ -42,6 +44,7 @@ import type { RpcMethodSpec } from './rpc/types'
 import { createInteractiveDaemonHandles, type InteractiveDaemonHandles } from './runtimeInteractive'
 import type { DaemonMcpOAuthHooks, DaemonProviderOAuthHooks } from './runtimeStores'
 import type { DaemonUiEventController } from './runtimeUiEvents'
+import type { DevPreviewConfig } from './runtimeTypes'
 import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 
 export interface StartDaemonHttpOptions {
@@ -50,6 +53,7 @@ export interface StartDaemonHttpOptions {
   readonly bind: DaemonBindSpec
   readonly localPort?: number
   readonly localSocketPath?: string
+  readonly preview?: DevPreviewConfig
   readonly controlSocketPath?: string | null
   readonly ptySocketPath?: string | null
   readonly allowedOrigins: readonly string[]
@@ -89,6 +93,7 @@ export interface StartedDaemonHttp {
   readonly server: RunningRemoteServer
   readonly localPort?: number
   readonly localSocketPath?: string
+  readonly previewPort?: number
   readonly interactive: InteractiveDaemonHandles
   readonly unsubRevoke: () => void
 }
@@ -136,6 +141,13 @@ export async function startDaemonHttpServer(
     onAudit: (line) => options.log('info', line),
   })
   const previewStore = createDaemonPreviewStore()
+  const devPreview = createDevPreviewLifecycle({
+    db: options.db,
+    dataDir: options.hostConfig.dataDir,
+    sessionIndex: options.sessionIndex,
+    getDb: options.getDb,
+    preview: options.preview,
+  })
   const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
   const isAuthorizedActiveConv = (id: number) =>
     isAuthorizedWritableSession(options.sessionIndex, id)
@@ -143,20 +155,18 @@ export async function startDaemonHttpServer(
     attachmentStore: interactive.attachments,
     isAuthorizedConversation: (id) => isAuthorizedLocalAttachmentSession(options.sessionIndex, id),
   })
-  const deviceMethods = buildDeviceRpcMethods({
-    auth: options.auth,
-    deviceStore: options.deviceStore,
-    localAttachDeviceId: options.localAttachDeviceId,
-  })
+  const deviceMethods = buildDeviceRpcMethods(options)
   const searchMethods = options.sessionSearchIndex
     ? buildSearchRpcMethods({
         searchIndex: options.sessionSearchIndex,
         isAuthorizedConversation: isAuthorizedActiveConv,
       })
     : []
-  const artifactStore = options.artifactStore
-  const artifactMethods = artifactStore
-    ? buildArtifactRpcMethods({ artifactStore, isAuthorizedConversation: isAuthorizedActiveConv })
+  const artifactMethods = options.artifactStore
+    ? buildArtifactRpcMethods({
+        artifactStore: options.artifactStore,
+        isAuthorizedConversation: isAuthorizedActiveConv,
+      })
     : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
@@ -167,12 +177,9 @@ export async function startDaemonHttpServer(
   options.bindProviderOAuth?.(providerOAuth)
   options.bindMcpOAuth?.(mcpOAuth)
   const dropInteractiveForDevice = (deviceId: number, permanent: boolean): void => {
-    sideQuestion.dropDevice(deviceId)
-    providerOAuth.dropDevice(deviceId)
+    for (const h of [sideQuestion, providerOAuth, previewStore, interactive]) h.dropDevice(deviceId)
     if (permanent) mcpOAuth.dropDevice(deviceId)
     else mcpOAuth.cancelDevice(deviceId)
-    previewStore.dropDevice(deviceId)
-    interactive.dropDevice(deviceId)
   }
   const wrappedInteractive: InteractiveDaemonHandles = {
     ...interactive,
@@ -185,27 +192,17 @@ export async function startDaemonHttpServer(
       interactive.closeAll()
     },
   }
-  const unsubRevokeRaw = options.auth.onRevoke((deviceId) => {
-    options.hub.dropDevice(deviceId)
-    options.fileSessions.dropDevice(deviceId)
-    dropInteractiveForDevice(deviceId, true)
-    options.onDeviceRevoked?.(deviceId)
-  })
-  const unsubRole = options.auth.onRoleChange((deviceId, role) => {
-    if (role === 'viewer') {
-      options.hub.dropDevice(deviceId)
-      options.fileSessions.dropDevice(deviceId)
-      dropInteractiveForDevice(deviceId, false)
-    } else if (role === 'operator') {
-      options.hub.purgeDeviceEvents(deviceId)
+  const unsubRevoke = subscribeDeviceLifecycle({
+    auth: options.auth,
+    hub: options.hub,
+    fileSessions: options.fileSessions,
+    dropInteractiveForDevice,
+    dropOperatorOAuth: (deviceId) => {
       providerOAuth.dropDevice(deviceId)
       mcpOAuth.cancelDevice(deviceId)
-    }
+    },
+    onDeviceRevoked: options.onDeviceRevoked,
   })
-  const unsubRevoke = () => {
-    unsubRevokeRaw()
-    unsubRole()
-  }
   try {
     const wiringDeps = {
       agentDir: options.hostConfig.agentDir,
@@ -239,6 +236,7 @@ export async function startDaemonHttpServer(
         ...providerOAuth.methods,
         ...mcpOAuth.methods,
         ...previewStore.methods,
+        ...devPreview.methods,
         ...deviceMethods,
         ...attachmentMethods,
         ...searchMethods,
@@ -258,7 +256,7 @@ export async function startDaemonHttpServer(
       host: options.host,
       getDb: options.getDb,
       attachments: interactive.attachments,
-      artifactStore,
+      artifactStore: options.artifactStore,
       servePreview: (tok, devId, res) => previewStore.servePreview(tok, devId, res),
     })
     const started = await startPrimaryAndLocalServers(
@@ -284,10 +282,12 @@ export async function startDaemonHttpServer(
       },
       resolvedLocal
     )
+    const withPreview = await devPreview.attachToServer(started, options.bind.kind === 'tcp')
     return {
-      server: started.server,
+      server: withPreview.server,
       localPort: started.localPort,
       localSocketPath: started.localSocketPath,
+      previewPort: withPreview.previewPort,
       interactive: wrappedInteractive,
       unsubRevoke,
     }

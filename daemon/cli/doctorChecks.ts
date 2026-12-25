@@ -86,6 +86,24 @@ export function checkCfAccessConfig(config: DaemonConfig | null): DoctorCheck {
   return { name: 'cf_access', status: 'ok', detail: config.cfAccessTeam ?? 'configured' }
 }
 
+export function checkDevPreviewConfig(config: DaemonConfig | null): DoctorCheck {
+  if (config?.previewPort === undefined || !config.previewBaseDomain) {
+    return { name: 'dev_preview', status: 'ok', detail: 'not configured (optional)' }
+  }
+  if (config.previewBaseDomain !== 'localhost' && config.trustProxy !== true) {
+    return {
+      name: 'dev_preview',
+      status: 'warn',
+      detail: `previewBaseDomain ${config.previewBaseDomain} configured without trustProxy: true`,
+    }
+  }
+  return {
+    name: 'dev_preview',
+    status: 'ok',
+    detail: `p-*.${config.previewBaseDomain} -> 127.0.0.1:${config.previewPort}`,
+  }
+}
+
 export function checkLegacyService(
   platform: NodeJS.Platform,
   homeDir: string,

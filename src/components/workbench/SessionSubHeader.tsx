@@ -6,6 +6,7 @@ import type { DiagnosticsBundle } from '../../lib/ipc'
 import { KEYBINDING_CONFIG } from '../../lib/keybindingConfig'
 import { formatKeyLabel } from '../../lib/keybindings'
 import { formatWorkspaceTooltip, resolveSessionLocation } from '../../lib/sessionContext'
+import { DevPreviewPopover } from '../DevPreviewPopover'
 import { TopBarMoreMenu } from '../TopBarMoreMenu'
 
 export interface SessionSubHeaderProps {
@@ -191,6 +192,8 @@ export function SessionSubHeader(props: SessionSubHeaderProps) {
             {renderReportIcon()}
             <span>Copy report</span>
           </button>
+
+          <DevPreviewPopover workspacePath={props.workspacePath} />
 
           <Show when={props.onToggleOverview}>
             {(onToggle) => (

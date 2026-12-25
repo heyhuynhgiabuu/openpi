@@ -17,6 +17,9 @@ export const DAEMON_CONFIG_KEYS = [
   'keyFile',
   'cfAccessTeam',
   'cfAccessAud',
+  'previewPort',
+  'previewBaseDomain',
+  'previewCfAccessAud',
 ] as const
 
 export type DaemonConfigKey = (typeof DAEMON_CONFIG_KEYS)[number]
@@ -48,11 +51,14 @@ export function applyDaemonConfigSet(
     case 'keyFile':
     case 'cfAccessTeam':
     case 'cfAccessAud':
+    case 'previewBaseDomain':
+    case 'previewCfAccessAud':
       if (clearing) delete next[key]
       else next[key] = trimmed
       break
     case 'port':
     case 'localPort':
+    case 'previewPort':
       if (clearing) {
         delete next[key]
       } else {

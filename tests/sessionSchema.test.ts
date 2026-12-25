@@ -52,6 +52,7 @@ describe('session index schema', () => {
     expect(names).toEqual([
       'agent_review_changes',
       'conversation_artifacts',
+      'dev_previews',
       'file_sessions',
       'notification_events',
       'permission_rules',

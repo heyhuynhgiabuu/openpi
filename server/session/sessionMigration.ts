@@ -227,6 +227,14 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
     );
     create index if not exists idx_push_subscriptions_device
       on push_subscriptions(device_id);
+
+    create table if not exists dev_previews (
+      slug text primary key,
+      port integer not null,
+      label text not null,
+      cwd text,
+      created_at text not null
+    );
   `)
   await runSearchMigrations(db)
   await runArtifactMigrations(db)
