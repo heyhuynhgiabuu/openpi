@@ -61,11 +61,13 @@ export function createRpcBuilders() {
     defineRpcMethod({ access: 'read', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
   const mutate = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
     defineRpcMethod({ access: 'mutate', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
-  return { read, mutate }
+  const admin = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
+    defineRpcMethod({ access: 'admin', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
+  return { read, mutate, admin }
 }
 
 export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[string, RpcMethodSpec]> {
-  const { read, mutate } = createRpcBuilders()
+  const { read, mutate, admin } = createRpcBuilders()
   const localSandbox = () => probeLocalSandbox({ networkEgress: deps.host.egressProxy.isEnabled() })
 
   return [
@@ -109,7 +111,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'prefs.set',
-      mutate(
+      admin(
         z.object({ key: z.string().min(1).max(128), value: z.string().max(32_768) }).strict(),
         async ({ key, value }) => {
           assertAllowedPrefKey(key)
@@ -128,7 +130,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'settings.save',
-      mutate(
+      admin(
         saveSettingsSchema.extend({ cwd: z.string().min(1).optional() }).strict(),
         async ({ scope, settings, cwd }) => {
           const safeCwd = await resolveOptionalWorkspace(deps, cwd)
@@ -153,7 +155,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'permissions.setDefaultMode',
-      mutate(
+      admin(
         z.object({ scope: permissionScopeSchema, mode: permissionModeSchema }).strict(),
         async ({ scope, mode }) => {
           const snapshot = await deps.permissionStore.setDefaultMode(scope, mode)
@@ -168,7 +170,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'permissions.addRule',
-      mutate(addPermissionRuleInputSchema, async (input) => {
+      admin(addPermissionRuleInputSchema, async (input) => {
         const rule = await deps.permissionStore.addRule(input)
         deps.onPermissionsChanged()
         return rule
@@ -176,7 +178,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'permissions.removeRule',
-      mutate(z.object({ id: z.string().min(1) }).strict(), async ({ id }) => {
+      admin(z.object({ id: z.string().min(1) }).strict(), async ({ id }) => {
         const removed = await deps.permissionStore.deleteRule(id)
         deps.onPermissionsChanged()
         return removed
@@ -194,7 +196,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'permissions.setConversationMode',
-      mutate(
+      admin(
         z
           .object({
             conversationId: z.number().int().positive().safe(),
@@ -216,7 +218,7 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
     ],
     [
       'permissions.setPolicyPreference',
-      mutate(
+      admin(
         z.object({ key: policyPreferenceKeySchema, value: z.boolean() }).strict(),
         async ({ key, value }) => {
           const meta = POLICY_PREFERENCES.find((item) => item.key === key)

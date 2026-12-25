@@ -110,6 +110,7 @@ describe('coca universal per-conversation attachments', () => {
         })
       ),
       isControlEnabled: () => true,
+      resolveDeviceRole: async () => 'owner',
     })
     const server = await startRemoteServer({
       auth,

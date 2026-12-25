@@ -56,6 +56,8 @@ export function buildSessionRpcMethods(
     defineRpcMethod({ access: 'read', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
   const mutate = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
     defineRpcMethod({ access: 'mutate', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
+  const admin = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
+    defineRpcMethod({ access: 'admin', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
 
   return [
     ['app.info', read(z.object({}).strict(), () => ({ name: 'Coca', version: deps.version }))],
@@ -84,7 +86,7 @@ export function buildSessionRpcMethods(
     ],
     [
       'workspaces.setTrust',
-      mutate(
+      admin(
         z.object({ cwd: z.string().min(1), trusted: z.boolean() }).strict(),
         async ({ cwd, trusted }) => {
           const canonical = await assertRegisteredWorkspace(deps, cwd)

@@ -155,15 +155,17 @@ export async function startDaemonHttpServer(
   })
   options.bindProviderOAuth?.(providerOAuth)
   options.bindMcpOAuth?.(mcpOAuth)
+  const dropInteractiveForDevice = (deviceId: number, permanent: boolean): void => {
+    sideQuestion.dropDevice(deviceId)
+    providerOAuth.dropDevice(deviceId)
+    if (permanent) mcpOAuth.dropDevice(deviceId)
+    else mcpOAuth.cancelDevice(deviceId)
+    previewStore.dropDevice(deviceId)
+    interactive.dropDevice(deviceId)
+  }
   const wrappedInteractive: InteractiveDaemonHandles = {
     ...interactive,
-    dropDevice: (deviceId) => {
-      sideQuestion.dropDevice(deviceId)
-      providerOAuth.dropDevice(deviceId)
-      mcpOAuth.dropDevice(deviceId)
-      previewStore.dropDevice(deviceId)
-      interactive.dropDevice(deviceId)
-    },
+    dropDevice: (deviceId) => dropInteractiveForDevice(deviceId, true),
     closeAll: () => {
       options.bindProviderOAuth?.(null)
       options.bindMcpOAuth?.(null)
@@ -174,12 +176,27 @@ export async function startDaemonHttpServer(
       interactive.closeAll()
     },
   }
-  const unsubRevoke = options.auth.onRevoke((deviceId) => {
+  const unsubRevokeRaw = options.auth.onRevoke((deviceId) => {
     options.hub.dropDevice(deviceId)
     options.fileSessions.dropDevice(deviceId)
-    wrappedInteractive.dropDevice(deviceId)
+    dropInteractiveForDevice(deviceId, true)
     options.onDeviceRevoked?.(deviceId)
   })
+  const unsubRole = options.auth.onRoleChange((deviceId, role) => {
+    if (role === 'viewer') {
+      options.hub.dropDevice(deviceId)
+      options.fileSessions.dropDevice(deviceId)
+      dropInteractiveForDevice(deviceId, false)
+    } else if (role === 'operator') {
+      options.hub.purgeDeviceEvents(deviceId)
+      providerOAuth.dropDevice(deviceId)
+      mcpOAuth.cancelDevice(deviceId)
+    }
+  })
+  const unsubRevoke = () => {
+    unsubRevokeRaw()
+    unsubRole()
+  }
   try {
     const wiringDeps = {
       agentDir: options.hostConfig.agentDir,
@@ -203,6 +220,7 @@ export async function startDaemonHttpServer(
         options.hub.broadcastGitStatusChanged(cwd, status),
       uploads: interactive.uploads,
       db: options.db,
+      auth: options.auth,
       extraRpcMethods: [
         ...sideQuestion.methods,
         ...providerOAuth.methods,

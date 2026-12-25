@@ -1,15 +1,20 @@
 import { isCfAccessInvalidResponse, isDeviceUnauthorizedResponse } from './cfAccessResponse'
 
 export interface SseFrame {
+  id?: string
   event: string
   data: unknown
 }
 
 export type SseStatus = 'connecting' | 'connected' | 'reconnecting' | 'closed'
 
+export const DEFAULT_SSE_SILENCE_TIMEOUT_MS = 30_000
+
 export interface DaemonSseStreamOptions {
   readonly url: string
+  readonly getUrl?: () => string
   readonly getToken: () => string | null
+  readonly getLastEventId?: () => string | null
   readonly onFrame: (frame: SseFrame) => void
   readonly onStatus?: (status: SseStatus) => void
   readonly onUnauthorized?: () => void
@@ -17,9 +22,11 @@ export interface DaemonSseStreamOptions {
   readonly fetchImpl?: typeof fetch
   readonly initialBackoffMs?: number
   readonly maxBackoffMs?: number
+  readonly silenceTimeoutMs?: number
+  readonly enableLifecycleWake?: boolean
 }
 
-/** Incremental SSE frame parser tolerant of split chunks, CRLF/LF, and keepalive comments. */
+/** Incremental SSE frame parser tolerant of split chunks, CRLF/LF, `id:`, and keepalive comments. */
 export class SseParser {
   private buffer = ''
 
@@ -39,10 +46,16 @@ export class SseParser {
 }
 
 function parseBlock(block: string): SseFrame | null {
+  let id: string | undefined
   let event = 'message'
   const dataLines: string[] = []
   for (const line of block.split('\n')) {
     if (line.startsWith(':')) continue
+    if (line.startsWith('id:')) {
+      const parsedId = line.slice('id:'.length).trimStart()
+      if (parsedId.length > 0 && !parsedId.includes('\0')) id = parsedId
+      continue
+    }
     if (line.startsWith('event:')) {
       event = line.slice('event:'.length).trimStart()
       continue
@@ -53,14 +66,15 @@ function parseBlock(block: string): SseFrame | null {
   }
   if (dataLines.length === 0) return null
   try {
-    return { event, data: JSON.parse(dataLines.join('\n')) }
+    const data: unknown = JSON.parse(dataLines.join('\n'))
+    return id !== undefined ? { id, event, data } : { event, data }
   } catch {
     return null
   }
 }
 
 /**
- * Pure zero-DOM fetch-streaming SSE client (safe in both browsers and Node/Electron main).
+ * Pure fetch-streaming SSE client with raw-chunk silence watchdog and wake recovery.
  * Stops retrying on `401` (calling `onUnauthorized`) and `404` (emitting `not_found`).
  */
 export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void {
@@ -68,10 +82,20 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
   const initialBackoffMs = options.initialBackoffMs ?? 1000
   const maxBackoffMs = options.maxBackoffMs ?? 15_000
+  const silenceTimeoutMs = options.silenceTimeoutMs ?? DEFAULT_SSE_SILENCE_TIMEOUT_MS
   let closed = false
   let controller: AbortController | null = null
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let wakeSleep: (() => void) | null = null
+  let backoffMs = initialBackoffMs
   let status: SseStatus | null = null
+  let lastChunkAt = 0
+
+  const abortAttempt = (): void => {
+    controller?.abort()
+    void activeReader?.cancel().catch(() => undefined)
+  }
 
   const report = (next: SseStatus): void => {
     if (status === next) return
@@ -85,27 +109,87 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
         resolve()
         return
       }
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null
+      const finish = () => {
+        if (reconnectTimer !== null) {
+          clearTimeout(reconnectTimer)
+          reconnectTimer = null
+        }
+        if (wakeSleep === finish) wakeSleep = null
         resolve()
-      }, ms)
+      }
+      wakeSleep = finish
+      reconnectTimer = setTimeout(finish, ms)
     })
+
+  const wakeNow = (forceAbortIfStale: boolean): void => {
+    if (closed) return
+    backoffMs = initialBackoffMs
+    if (wakeSleep) {
+      wakeSleep()
+      return
+    }
+    if (
+      forceAbortIfStale &&
+      silenceTimeoutMs > 0 &&
+      status === 'connected' &&
+      Date.now() - lastChunkAt >= silenceTimeoutMs / 2
+    ) {
+      abortAttempt()
+    }
+  }
+
+  const onVisibility = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      wakeNow(true)
+    }
+  }
+  const onWakeEvent = (): void => wakeNow(true)
+  const attachWake =
+    options.enableLifecycleWake !== false &&
+    typeof window !== 'undefined' &&
+    typeof document !== 'undefined'
+  if (attachWake) {
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pageshow', onWakeEvent)
+    window.addEventListener('online', onWakeEvent)
+  }
 
   report('connecting')
 
   const run = async (): Promise<void> => {
-    let backoffMs = initialBackoffMs
     while (!closed) {
-      controller = new AbortController()
+      const attemptController = new AbortController()
+      controller = attemptController
+      let silenceTimer: ReturnType<typeof setTimeout> | null = null
+      const clearSilence = (): void => {
+        if (silenceTimer !== null) {
+          clearTimeout(silenceTimer)
+          silenceTimer = null
+        }
+      }
+      // Reset on ANY raw chunk before SseParser drops `: keepalive` comment lines.
+      const resetSilence = (): void => {
+        lastChunkAt = Date.now()
+        clearSilence()
+        if (silenceTimeoutMs <= 0) return
+        silenceTimer = setTimeout(() => {
+          silenceTimer = null
+          abortAttempt()
+        }, silenceTimeoutMs)
+      }
       try {
         const token = options.getToken()
         if (!token) {
           if (!closed) report('closed')
           return
         }
-        const response = await fetchFn(options.url, {
-          headers: { authorization: `Bearer ${token}` },
-          signal: controller.signal,
+        const headers: Record<string, string> = { authorization: `Bearer ${token}` }
+        const lastId = options.getLastEventId?.()
+        if (lastId) headers['last-event-id'] = lastId
+        const url = options.getUrl ? options.getUrl() : options.url
+        const response = await fetchFn(url, {
+          headers,
+          signal: attemptController.signal,
           redirect: 'manual',
         })
         if (closed) {
@@ -136,12 +220,15 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
         }
         report('connected')
         backoffMs = initialBackoffMs
+        resetSilence()
         const reader = response.body.getReader()
+        activeReader = reader
         const decoder = new TextDecoder()
         const parser = new SseParser()
         for (;;) {
           const { done, value } = await reader.read()
           if (closed || done) break
+          if (value && value.byteLength > 0) resetSilence()
           for (const frame of parser.push(decoder.decode(value, { stream: true }))) {
             if (closed) return
             options.onFrame(frame)
@@ -152,12 +239,16 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
           options.onFrame(frame)
         }
       } catch {
-        // Network drop or abort; reconnect below unless closed.
+        // Network drop, silence timeout, or abort; reconnect below unless closed.
+      } finally {
+        activeReader = null
+        clearSilence()
       }
       if (closed) return
       report('reconnecting')
-      await sleep(backoffMs)
+      const waitMs = backoffMs
       backoffMs = Math.min(backoffMs * 2, maxBackoffMs)
+      await sleep(waitMs)
     }
   }
 
@@ -166,11 +257,17 @@ export function openDaemonSseStream(options: DaemonSseStreamOptions): () => void
   return () => {
     if (closed) return
     closed = true
+    if (attachWake) {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pageshow', onWakeEvent)
+      window.removeEventListener('online', onWakeEvent)
+    }
     if (reconnectTimer !== null) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
     }
-    controller?.abort()
+    wakeSleep = null
+    abortAttempt()
     controller = null
     report('closed')
   }

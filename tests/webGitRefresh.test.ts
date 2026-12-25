@@ -53,6 +53,7 @@ describe('createWebGitRefresher', () => {
       health: vi.fn(async () => ({ ok: true })),
       capabilities: vi.fn(async () => ({ controlEnabled: true, hasActiveSession: false })),
       rpc: rpc as DaemonClient['rpc'],
+      openEventsStream: vi.fn(() => vi.fn()),
       openGlobalEvents: vi.fn(() => vi.fn()),
       openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),

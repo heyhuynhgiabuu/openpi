@@ -34,7 +34,7 @@ async function resolveLocalOrNull(
 export function buildResourceRpcMethods(
   deps: ResourceRpcDeps
 ): ReadonlyArray<[string, RpcMethodSpec]> {
-  const { read, mutate } = createRpcBuilders()
+  const { read, admin } = createRpcBuilders()
 
   return [
     [
@@ -102,7 +102,7 @@ export function buildResourceRpcMethods(
     ],
     [
       'settings.setDefaultProjectTrust',
-      mutate(
+      admin(
         z.object({ defaultProjectTrust: defaultProjectTrustSchema }).strict(),
         ({ defaultProjectTrust }) => {
           createOpenPiSettingsStore({ agentDir: deps.agentDir }).setDefaultProjectTrust(

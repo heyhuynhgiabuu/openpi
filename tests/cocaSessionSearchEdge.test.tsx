@@ -85,6 +85,7 @@ describe('coca.search edge regressions (SQL join, archived pre-LIMIT, !piExists 
           })
         ),
         isControlEnabled: () => true,
+        resolveDeviceRole: async () => 'owner',
       })
       // Uncanonicalized symlink path + strict schema + archived pre-LIMIT exclusion.
       expect(

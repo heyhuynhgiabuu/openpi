@@ -149,6 +149,7 @@ export async function startOpenPiDaemon(
     })
     const { sessionIndex, permissionStore, notificationStore, deviceStore, auth, localAttach } =
       stores
+    await fileSessions.init(stores.unifiedDb.db)
     const wired = createDaemonHostAndHub({
       stores,
       cipher: loadedCipher.cipher,

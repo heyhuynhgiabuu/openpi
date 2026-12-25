@@ -37,6 +37,7 @@ function makeStubClient(overrides: Partial<DaemonClient> = {}): DaemonClient {
       multiSession: true,
     })),
     rpc: vi.fn(async () => []) as DaemonClient['rpc'],
+    openEventsStream: vi.fn(() => vi.fn()),
     openGlobalEvents: vi.fn(() => vi.fn()),
     openConversationEvents: vi.fn(() => vi.fn()),
     openFileSession: vi.fn(async () => 1800),
@@ -157,7 +158,7 @@ describe('Web settings search, pairing errors, retry card, and modal focus', () 
   it('replays pending extension_ui_request frames until dismissed', async () => {
     const holder: { emit: (frame: SseFrame) => void } = { emit: () => undefined }
     const client = makeStubClient({
-      openGlobalEvents: vi.fn(({ onFrame }) => {
+      openEventsStream: vi.fn(({ onFrame }) => {
         holder.emit = onFrame
         return vi.fn()
       }),

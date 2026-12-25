@@ -19,6 +19,7 @@ import {
   hashDeviceToken,
   generateDeviceToken,
   RemoteDeviceStore,
+  type DeviceRole,
   type RemoteDeviceRow,
 } from './devices'
 
@@ -47,6 +48,7 @@ export class RemoteAuth {
   private pending: PendingPairing | null = null
   private attempts: Attempt[] = []
   private readonly revokeListeners = new Set<(deviceId: number) => void>()
+  private readonly roleListeners = new Set<(deviceId: number, role: DeviceRole) => void>()
 
   constructor(store: RemoteDeviceStore, now: () => number = Date.now) {
     this.store = store
@@ -111,6 +113,37 @@ export class RemoteAuth {
     return this.store.isActive(deviceId)
   }
 
+  /** Read-only active role lookup (does not write `last_seen_at`). */
+  getDeviceRole(deviceId: number): Promise<DeviceRole | null> {
+    return this.store.getActiveRole(deviceId)
+  }
+
+  /** Subscribes to role changes so downgraded devices drop privileged streams/tickets immediately. */
+  onRoleChange(listener: (deviceId: number, role: DeviceRole) => void): () => void {
+    this.roleListeners.add(listener)
+    return () => {
+      this.roleListeners.delete(listener)
+    }
+  }
+
+  /** Updates a device's role atomically and notifies subscribers immediately on success. */
+  async setDeviceRole(
+    deviceId: number,
+    role: DeviceRole
+  ): Promise<'ok' | 'not_found' | 'last_owner'> {
+    const result = await this.store.setRole(deviceId, role)
+    if (result === 'ok') {
+      for (const listener of [...this.roleListeners]) {
+        try {
+          listener(deviceId, role)
+        } catch {
+          // One failing listener must not prevent other stores from enforcing downgrades.
+        }
+      }
+    }
+    return result
+  }
+
   /** Subscribes to device revocations so live WS/SSE/cookie/ticket stores drop immediately. */
   onRevoke(listener: (deviceId: number) => void): () => void {
     this.revokeListeners.add(listener)
@@ -122,16 +155,25 @@ export class RemoteAuth {
   /** Revokes a paired device immediately; its token stops verifying. */
   async revokeDevice(deviceId: number): Promise<boolean> {
     const revoked = await this.store.revoke(deviceId, new Date(this.now()))
-    if (revoked) {
-      for (const listener of [...this.revokeListeners]) {
-        try {
-          listener(deviceId)
-        } catch {
-          // One failing listener must not prevent other stores from revoking.
-        }
+    if (revoked) this.notifyRevoke(deviceId)
+    return revoked
+  }
+
+  /** Revokes a paired device over RPC while refusing to remove the last active owner. */
+  async revokeDeviceGuarded(deviceId: number): Promise<'ok' | 'not_found' | 'last_owner'> {
+    const result = await this.store.revokeGuarded(deviceId, new Date(this.now()))
+    if (result === 'ok') this.notifyRevoke(deviceId)
+    return result
+  }
+
+  private notifyRevoke(deviceId: number): void {
+    for (const listener of [...this.revokeListeners]) {
+      try {
+        listener(deviceId)
+      } catch {
+        // One failing listener must not prevent other stores from revoking.
       }
     }
-    return revoked
   }
 
   private isRateLimited(ip: string): boolean {

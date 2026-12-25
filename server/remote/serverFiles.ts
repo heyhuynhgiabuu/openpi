@@ -42,13 +42,13 @@ function hasAllowedFetchSite(request: IncomingMessage): boolean {
   return value === 'same-origin' || value === 'none'
 }
 
-export function handleFileSessionMint(
+export async function handleFileSessionMint(
   fileOpts: RemoteFileRouteOptions,
   deviceId: number,
   request: IncomingMessage,
   response: ServerResponse
-): void {
-  const { token, ttlSeconds } = fileOpts.fileSessions.mint(deviceId)
+): Promise<void> {
+  const { token, ttlSeconds } = await fileOpts.fileSessions.mintDurable(deviceId)
   const secure = isSecureRequest(request, fileOpts.trustProxy === true)
   response.writeHead(200, {
     'content-type': 'application/json; charset=utf-8',
@@ -59,18 +59,18 @@ export function handleFileSessionMint(
   response.end(JSON.stringify({ ok: true, ttlSeconds }))
 }
 
-export function handleFileSessionLogout(
+export async function handleFileSessionLogout(
   fileOpts: RemoteFileRouteOptions,
   state: BoundServerState,
   request: IncomingMessage,
   response: ServerResponse
-): void {
+): Promise<void> {
   const originError = checkServerOrigin(fileOpts, request, state)
   if (originError) {
     respond(response, 403, { error: originError }, { closeConnection: true })
     return
   }
-  fileOpts.fileSessions.revoke(request.headers.cookie)
+  await fileOpts.fileSessions.revokeDurable(request.headers.cookie)
   const secure = isSecureRequest(request, fileOpts.trustProxy === true)
   response.writeHead(200, {
     'content-type': 'application/json; charset=utf-8',
@@ -190,7 +190,7 @@ export async function dispatchFileRoute(
     socketPath: options.socketPath,
   }
   if (handler === 'file-logout') {
-    handleFileSessionLogout(fullOpts, state, request, response)
+    await handleFileSessionLogout(fullOpts, state, request, response)
     return
   }
   if (
@@ -221,5 +221,5 @@ export async function dispatchFileRoute(
     respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
     return
   }
-  handleFileSessionMint(fullOpts, deviceId, request, response)
+  await handleFileSessionMint(fullOpts, deviceId, request, response)
 }

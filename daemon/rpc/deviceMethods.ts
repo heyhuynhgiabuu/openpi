@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import type { RemoteAuth } from '../../server/remote/auth'
-import type { RemoteDeviceStore } from '../../server/remote/devices'
+import {
+  deviceRoleSchema,
+  type DeviceRole,
+  type RemoteDeviceStore,
+} from '../../server/remote/devices'
 import type { RemoteDevice } from '../../src/lib/ipc'
 import { defineRpcMethod, DEFAULT_RPC_MAX_BODY_BYTES, RpcError, type RpcMethodSpec } from './types'
 
@@ -17,9 +21,17 @@ const revokeDeviceSchema = z
   })
   .strict()
 
+const setDeviceRoleSchema = z
+  .object({
+    deviceId: z.number().int().positive().safe(),
+    role: deviceRoleSchema,
+  })
+  .strict()
+
 function toPublicDevice(row: {
   id: number
   name: string
+  role: DeviceRole
   createdAt: string
   lastSeenAt: string | null
   revokedAt: string | null
@@ -27,6 +39,7 @@ function toPublicDevice(row: {
   return {
     id: row.id,
     name: row.name,
+    role: row.role,
     createdAt: row.createdAt,
     lastSeenAt: row.lastSeenAt,
     revokedAt: row.revokedAt,
@@ -54,7 +67,7 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
     [
       'devices.revoke',
       defineRpcMethod({
-        access: 'mutate',
+        access: 'admin',
         maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
         schema: revokeDeviceSchema,
         handler: async ({ deviceId }, context) => {
@@ -72,11 +85,54 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
               'Cannot revoke the currently authenticated device.'
             )
           }
-          const revoked = await deps.auth.revokeDevice(deviceId)
-          if (!revoked) {
+          const result = await deps.auth.revokeDeviceGuarded(deviceId)
+          if (result === 'not_found') {
             throw new RpcError(404, 'device_not_found', 'Device not found or already revoked.')
           }
+          if (result === 'last_owner') {
+            throw new RpcError(
+              409,
+              'cannot_revoke_last_owner',
+              'Cannot revoke the last active owner device.'
+            )
+          }
           return { ok: true, deviceId }
+        },
+      }),
+    ],
+    [
+      'devices.setRole',
+      defineRpcMethod({
+        access: 'admin',
+        maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
+        schema: setDeviceRoleSchema,
+        handler: async ({ deviceId, role }, context) => {
+          if (deps.localAttachDeviceId !== undefined && deviceId === deps.localAttachDeviceId) {
+            throw new RpcError(
+              403,
+              'cannot_modify_local_desktop',
+              'Cannot modify the role of the local desktop attach device over HTTP RPC.'
+            )
+          }
+          if (deviceId === context.deviceId && role !== 'owner') {
+            throw new RpcError(
+              409,
+              'cannot_demote_current_device',
+              'Cannot demote the currently authenticated device.'
+            )
+          }
+          const result = await deps.auth.setDeviceRole(deviceId, role)
+          if (result === 'not_found') {
+            throw new RpcError(404, 'device_not_found', 'Device not found or already revoked.')
+          }
+          if (result === 'last_owner') {
+            throw new RpcError(
+              409,
+              'cannot_demote_last_owner',
+              'Cannot demote the last active owner device.'
+            )
+          }
+          return { ok: true, deviceId, role }
         },
       }),
     ],

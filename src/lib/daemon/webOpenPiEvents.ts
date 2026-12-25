@@ -22,6 +22,43 @@ import { daemonCapabilitiesSchema } from './daemonClient'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseFrame } from './sseStream'
 import type { KeyedReplayChannel } from './webOpenPiHelpers'
+import { conversationViewPatchSchema, type ConversationViewPatch } from '../ipc'
+
+const sessionEventEnvelopeSchema = z.object({
+  conversationId: z.number().int().positive(),
+  event: z.unknown(),
+})
+
+export function dispatchConversationFrame(params: {
+  frame: SseFrame
+  convId: number | null
+  activeConversationId: number | null
+  viewPatches: Set<(patch: ConversationViewPatch) => void>
+  emitSessionEvent: (raw: unknown) => void
+}): boolean {
+  const { frame, convId, activeConversationId, viewPatches, emitSessionEvent } = params
+  if (frame.event === 'view_patch') {
+    const parsed = conversationViewPatchSchema.safeParse(frame.data)
+    if (parsed.success) {
+      for (const cb of [...viewPatches]) cb(parsed.data)
+    }
+    return true
+  }
+  if (frame.event === 'session_event') {
+    const env = sessionEventEnvelopeSchema.safeParse(frame.data)
+    if (env.success && env.data.conversationId === convId) {
+      const eventObj = env.data.event
+      const isPromptEnd =
+        typeof eventObj === 'object' &&
+        eventObj !== null &&
+        'type' in eventObj &&
+        eventObj.type === 'ui_prompt_end'
+      if (isPromptEnd || convId === activeConversationId) emitSessionEvent(eventObj)
+    }
+    return true
+  }
+  return false
+}
 
 const extensionUiDismissedSchema = z.object({
   id: z.string().min(1),

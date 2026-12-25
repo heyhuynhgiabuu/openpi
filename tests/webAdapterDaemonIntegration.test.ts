@@ -76,6 +76,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
         host: fakeHost as unknown as DurableMainHost,
         uiEvents: createDaemonUiEventController(new GateRegistry()),
         isControlEnabled: () => true,
+        resolveDeviceRole: async () => 'owner',
         onSessionIndexChanged: () => undefined,
         onNotificationsChanged: async () => undefined,
         onPermissionsChanged: () => undefined,
@@ -155,6 +156,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
           resolveCaps = resolve
         }),
       rpc,
+      openEventsStream: vi.fn(() => vi.fn()),
       openGlobalEvents,
       openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),

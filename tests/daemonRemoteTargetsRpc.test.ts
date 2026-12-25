@@ -95,6 +95,7 @@ describe('daemon SSH remote targets RPC & workspace guards', () => {
           }),
         ]),
         isControlEnabled: () => controlEnabled,
+        resolveDeviceRole: async () => 'owner',
       })
 
       // list works read-only; mutating methods require controlEnabled.

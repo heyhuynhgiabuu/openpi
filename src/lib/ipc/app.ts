@@ -23,6 +23,7 @@ export type SetPref = z.infer<typeof setPrefSchema>
 export const remoteDeviceSchema = z.object({
   id: z.number(),
   name: z.string(),
+  role: z.enum(['owner', 'operator', 'viewer']).optional(),
   createdAt: z.string(),
   lastSeenAt: z.string().nullable(),
   revokedAt: z.string().nullable(),

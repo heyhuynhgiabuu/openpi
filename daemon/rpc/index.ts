@@ -1,3 +1,4 @@
+import type { DeviceRole } from '../../server/remote/devices'
 import type { RemoteRpcDispatcher } from '../../server/remote/serverRpc'
 import { buildAgentReviewRpcMethods, type AgentReviewRpcDeps } from './agentReviewMethods'
 import { buildConfigRpcMethods, type ConfigRpcDeps } from './configMethods'
@@ -20,6 +21,7 @@ export interface DaemonRpcDeps
     FileRpcDeps,
     GitRpcDeps,
     AgentReviewRpcDeps {
+  readonly resolveDeviceRole?: (deviceId: number) => Promise<DeviceRole | null>
   readonly extraMethods?: ReadonlyArray<[string, RpcMethodSpec]>
   readonly onAudit?: (line: string) => void
 }
@@ -41,6 +43,7 @@ export function buildDaemonRpcDispatcher(deps: DaemonRpcDeps): RemoteRpcDispatch
   return createRpcDispatcher({
     methods,
     isControlEnabled: deps.isControlEnabled,
+    resolveDeviceRole: deps.resolveDeviceRole,
     onAudit: deps.onAudit,
   })
 }

@@ -85,6 +85,10 @@ export function createInteractiveDaemonHandles(
     db: options.getDb(),
   })
   const isDeviceActive = (deviceId: number) => options.auth.isDeviceActive(deviceId)
+  const canDeviceMutate = async (deviceId: number): Promise<boolean> => {
+    const role = await options.auth.getDeviceRole(deviceId)
+    return role === 'owner' || role === 'operator'
+  }
   const uploads = new DaemonUploadStore({ dataDir: options.dataDir })
   const attachments =
     options.attachmentStore ?? new ConversationAttachmentStore({ dataDir: options.dataDir })
@@ -102,11 +106,27 @@ export function createInteractiveDaemonHandles(
   const ptyWs = new PtyWsServer({
     isControlEnabled: options.isControlEnabled,
     isDeviceActive,
+    canDeviceMutate,
     authorizeCwd: (cwd) => resolveAuthorizedCwdOrNull(cwdDeps(), cwd),
     trustProxy: options.trustProxy,
     allowedOrigins: options.allowedOrigins,
     socketPath: options.socketPath,
   })
+
+  const checkTicketDeviceAccess = async (
+    deviceId: number
+  ): Promise<{ status: number; body: unknown } | null> => {
+    if (!options.isControlEnabled()) {
+      return { status: 403, body: { error: 'control_disabled' } }
+    }
+    const role = await options.auth.getDeviceRole(deviceId).catch(() => null)
+    if (!role) return { status: 401, body: { error: 'unauthorized' } }
+    if (role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
+    if (!options.isControlEnabled()) {
+      return { status: 403, body: { error: 'control_disabled' } }
+    }
+    return null
+  }
 
   const ticketRoutes: RemoteTicketRouteOptions = {
     async mintPtyTicket(deviceId, rawBody) {
@@ -119,9 +139,8 @@ export function createInteractiveDaemonHandles(
       }
       try {
         const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
-        if (!options.isControlEnabled()) {
-          return { status: 403, body: { error: 'control_disabled' } }
-        }
+        const denied = await checkTicketDeviceAccess(deviceId)
+        if (denied) return denied
         const minted = ptyWs.mintTicket(deviceId, {
           cwd: authz.cwd,
           cols: parsed.data.cols,
@@ -143,9 +162,8 @@ export function createInteractiveDaemonHandles(
       }
       try {
         const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
-        if (!options.isControlEnabled()) {
-          return { status: 403, body: { error: 'control_disabled' } }
-        }
+        const denied = await checkTicketDeviceAccess(deviceId)
+        if (denied) return denied
         const maxBytes = Math.min(parsed.data.size, MAX_IMAGE_FILE_BYTES)
         const minted = uploads.mintTicket(deviceId, {
           cwd: authz.cwd,
@@ -171,7 +189,7 @@ export function createInteractiveDaemonHandles(
 
     handleUploadPut(ticket, request, response) {
       return handleUploadPutStream(
-        { uploads, isControlEnabled: options.isControlEnabled, isDeviceActive },
+        { uploads, isControlEnabled: options.isControlEnabled, isDeviceActive, canDeviceMutate },
         ticket,
         request,
         response
@@ -222,6 +240,7 @@ export function createInteractiveDaemonHandles(
           attachments,
           isControlEnabled: options.isControlEnabled,
           isDeviceActive,
+          canDeviceMutate,
           isAuthorizedConversation: (id) => isAuthorizedConv(id) && !isRemoteConv(id),
         },
         ticket,

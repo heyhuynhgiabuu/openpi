@@ -53,6 +53,7 @@ describe('daemon devices.* RPC', () => {
         })
       ),
       isControlEnabled: () => controlEnabled,
+      resolveDeviceRole: async () => 'owner',
     })
 
     // beginPairing must never be exposed over HTTP RPC.

@@ -72,6 +72,10 @@ function makeRaceHarness() {
     health: vi.fn(async () => ({ ok: true })),
     capabilities: vi.fn(async () => ({ controlEnabled: true, hasActiveSession: false })),
     rpc: rpc as DaemonClient['rpc'],
+    openEventsStream: vi.fn(({ onFrame }) => {
+      globalRef.handler = onFrame
+      return vi.fn()
+    }),
     openGlobalEvents: vi.fn(({ onFrame }) => {
       globalRef.handler = onFrame
       return vi.fn()

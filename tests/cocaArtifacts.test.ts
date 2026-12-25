@@ -242,6 +242,7 @@ describe('coca.artifact persisted sandboxed artifacts', () => {
             })
           ),
           isControlEnabled: () => true,
+          resolveDeviceRole: async () => 'owner',
         })
         const updated = await rpc.dispatch(
           'artifact.setState',
