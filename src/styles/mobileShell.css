@@ -73,7 +73,7 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--mute);
   min-width: 0;
 }
 
@@ -123,7 +123,7 @@
 .mobile-diff-btn {
   padding: 0 10px;
   border: 1px solid var(--hairline);
-  background: var(--surface);
+  background: var(--surface-soft);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -152,7 +152,7 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .mobile-inbox-row {
@@ -161,7 +161,7 @@
   gap: 4px;
   border: 1px solid var(--hairline);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--surface-soft);
   margin-bottom: 8px;
   padding: 2px 4px 2px 2px;
 }
@@ -211,13 +211,13 @@
   gap: 8px;
   margin-top: 3px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .mobile-gate-card {
   border: 1px solid var(--warning, #d97706);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--surface-soft);
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -247,7 +247,7 @@
 
 .mobile-gate-subtitle {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .mobile-gate-body {
@@ -264,6 +264,11 @@
   min-block-size: 44px;
 }
 
+.mobile-shell .confirm-dock-body .ask-modal-code,
+.mobile-shell .mobile-gate-body .ask-modal-code {
+  max-height: min(calc(var(--mobile-vv-height, 100dvh) * 0.24), 220px);
+}
+
 .mobile-pill {
   display: inline-flex;
   align-items: center;
@@ -271,7 +276,7 @@
   border-radius: 999px;
   font-size: 11px;
   font-weight: 500;
-  background: var(--surface-elevated, var(--surface));
+  background: var(--surface-raised);
   border: 1px solid var(--hairline);
   white-space: nowrap;
 }
@@ -360,7 +365,7 @@
 .mobile-segmented {
   display: inline-flex;
   align-items: center;
-  background: var(--surface);
+  background: var(--surface-soft);
   border: 1px solid var(--hairline);
   border-radius: 10px;
   padding: 2px;
@@ -389,7 +394,7 @@
 .mobile-filter-btn {
   padding: 0 10px;
   border: 1px solid var(--hairline);
-  background: var(--surface);
+  background: var(--surface-soft);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -400,7 +405,7 @@
   padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--hairline);
   border-radius: 0;
-  background: var(--surface);
+  background: var(--surface-soft);
   flex-shrink: 0;
 }
 
@@ -409,7 +414,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-code, monospace);
   font-size: 12px;
 }
 
@@ -417,7 +422,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--muted);
+  color: var(--mute);
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -441,7 +446,7 @@
 .mobile-bar-btn {
   padding: 0 12px;
   border: 1px solid var(--hairline);
-  background: var(--surface);
+  background: var(--surface-soft);
   font-size: 13px;
 }
 
@@ -483,7 +488,7 @@
   padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(12px + var(--mobile-safe-bottom))
     max(12px, env(safe-area-inset-left, 0px));
   overflow: auto;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-code, monospace);
   font-size: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -494,7 +499,7 @@
 .mobile-empty-note {
   padding: 24px 16px;
   text-align: center;
-  color: var(--muted);
+  color: var(--mute);
   font-size: 13px;
 }
 
@@ -579,7 +584,7 @@ dialog.mobile-sheet::backdrop {
   justify-content: flex-start;
   padding: 10px 12px;
   border: 1px solid var(--hairline);
-  background: var(--surface);
+  background: var(--surface-soft);
 }
 
 .mobile-file-option {
@@ -591,7 +596,7 @@ dialog.mobile-sheet::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-code, monospace);
   font-size: 12px;
 }
 
@@ -604,7 +609,7 @@ dialog.mobile-sheet::backdrop {
 .mobile-settings-card {
   border: 1px solid var(--hairline);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--surface-soft);
   padding: 12px;
 }
 
@@ -625,16 +630,16 @@ dialog.mobile-sheet::backdrop {
 }
 
 .mobile-settings-mono {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-code, monospace);
   font-size: 12px;
-  color: var(--muted);
+  color: var(--mute);
   overflow-wrap: anywhere;
 }
 
 .mobile-settings-muted {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .mobile-perm-grid {
@@ -666,7 +671,7 @@ dialog.mobile-sheet::backdrop {
 
 .mobile-perm-desc {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--mute);
 }
 
 .is-spinning {

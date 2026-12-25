@@ -17,14 +17,19 @@ function readViewportMetrics(): VisualViewportMetrics {
   const innerHeight = Math.max(0, window.innerHeight)
   const rawHeight = vv ? vv.height : innerHeight
   const rawOffsetTop = vv ? vv.offsetTop : 0
+  const rawScale = vv?.scale ?? 1
   const height = Math.max(0, Math.round(rawHeight))
   const offsetTop = Math.max(0, Math.round(rawOffsetTop))
   const keyboardInset = Math.max(0, Math.round(innerHeight - rawHeight - rawOffsetTop))
+  // Compare layout innerHeight vs visualViewport height (independent of iOS Safari offsetTop pan)
+  // while ignoring pinch-zoom (scale > 1.05).
+  const keyboardOpen =
+    rawScale <= 1.05 && Math.round(innerHeight - rawHeight) > KEYBOARD_OPEN_THRESHOLD_PX
   return {
     height,
     offsetTop,
     keyboardInset,
-    keyboardOpen: keyboardInset > KEYBOARD_OPEN_THRESHOLD_PX,
+    keyboardOpen,
   }
 }
 

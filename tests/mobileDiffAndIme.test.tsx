@@ -90,6 +90,56 @@ describe('MobileDiffReview unified-only contract', () => {
     flush()
     expect(screen.getByRole('button', { name: 'Seen' })).toBeTruthy()
   })
+
+  it('preserves initialPath across async gitStatus resolution instead of falling back to first file', async () => {
+    let resolveStatus: ((v: unknown) => void) | undefined
+    Object.defineProperty(window, 'openpi', {
+      configurable: true,
+      value: {
+        git: {
+          getStatus: vi.fn(() => new Promise((r) => (resolveStatus = r))),
+          getDiff: vi.fn(async () => null),
+        },
+        getReviewSeen: vi.fn(async () => ({})),
+        setReviewSeen: vi.fn(async () => undefined),
+        clearReviewSeen: vi.fn(async () => undefined),
+        onFileTreeChanged: () => () => {},
+      },
+    })
+    const agentReview = {
+      changes: [],
+      error: null,
+      keep: async () => {},
+      revert: async () => {},
+      keepHunk: async () => {},
+      revertHunk: async () => {},
+      clear: async () => {},
+      revertAll: async () => {},
+    }
+    render(() => (
+      <MobileDiffReview
+        cwd="/repo"
+        initialPath="b.ts"
+        agentReview={agentReview}
+        comments={[]}
+        onAddComment={() => {}}
+        onRemoveComment={() => {}}
+        fileContentFor={() => null}
+        ensureFileContent={async () => null}
+        onBack={() => {}}
+      />
+    ))
+    resolveStatus?.({
+      branch: 'main',
+      files: [
+        { path: 'a.ts', status: 'modified', staged: false, additions: 1, deletions: 0 },
+        { path: 'b.ts', status: 'modified', staged: false, additions: 2, deletions: 0 },
+      ],
+    })
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('review-card').getAttribute('data-path')).toBe('b.ts')
+    )
+  })
 })
 
 describe('useComposerTextareaKeyboard IME safety', () => {

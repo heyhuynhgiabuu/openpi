@@ -78,7 +78,6 @@ export function MobilePreviewLogs(props: MobilePreviewLogsProps) {
     if (!ptyId || !runtimeCapabilities().controlEnabled || !pty?.attach) return
 
     let disposed = false
-    let attached = false
     setLogText('')
     setLogError(null)
 
@@ -93,27 +92,18 @@ export function MobilePreviewLogs(props: MobilePreviewLogsProps) {
       setLogText((prev) => appendPtyLogChunk(prev, note))
     })
 
-    void pty
-      .attach(ptyId)
-      .then(() => {
-        if (disposed) {
-          pty.detach?.(ptyId)
-          return
-        }
-        attached = true
-      })
-      .catch((err: unknown) => {
-        if (!disposed) {
-          setLogError(err instanceof Error ? err.message : 'Unable to attach terminal logs.')
-        }
-      })
+    void pty.attach(ptyId).catch((err: unknown) => {
+      if (!disposed) {
+        setLogError(err instanceof Error ? err.message : 'Unable to attach terminal logs.')
+      }
+    })
 
     return () => {
       disposed = true
       unsubData()
       unsubExit()
-      // Mandatory invariant: mobile log viewer detaches only, never kills host PTYs.
-      if (attached) pty.detach?.(ptyId)
+      // Mandatory invariant: mobile log viewer detaches only (cancelling in-flight attach too), never kills host PTYs.
+      pty.detach?.(ptyId)
     }
   })
 

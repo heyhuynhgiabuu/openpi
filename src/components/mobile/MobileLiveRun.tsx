@@ -146,7 +146,8 @@ export function MobileLiveRun(props: MobileLiveRunProps) {
             onCancelTask={props.session.cancelTask}
             onOpenSubSession={(sessionRef) => {
               const childId = parseDurableConversationId(sessionRef)
-              if (childId !== null) void props.session.openDurableSubSession(childId)
+              if (childId !== null)
+                void props.session.openDurableSubSession(childId).catch(reportError)
               else void props.session.openSubSession(sessionRef).catch(reportError)
             }}
             resolveTaskId={(card) => props.session.resolveTaskIdForCard(card)}

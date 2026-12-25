@@ -9,6 +9,7 @@ import type { ActivityEntry, NotificationItem, SessionListItem } from '../../lib
 export interface MobileInboxConfirmItem {
   readonly request: ConfirmExtensionUiRequest
   readonly session: SessionListItem | null
+  readonly targetPath: string | null
   readonly title: string
   readonly subtitle: string | null
 }
@@ -16,6 +17,7 @@ export interface MobileInboxConfirmItem {
 export interface MobileInboxQuestionItem {
   readonly request: AskQuestionExtensionUiRequest
   readonly session: SessionListItem | null
+  readonly targetPath: string | null
   readonly title: string
   readonly subtitle: string | null
 }
@@ -112,11 +114,14 @@ export function groupMobileInbox(input: {
   const needsYouQuestions: MobileInboxQuestionItem[] = []
   for (const req of input.uiQueue) {
     const session = findSessionForContext(sessionsByConvId, req)
+    const fallbackConvId = req.context?.rootConversationId ?? req.context?.conversationId
+    const targetPath =
+      session?.path ?? (fallbackConvId !== undefined ? `durable://${fallbackConvId}` : null)
     const { title, subtitle } = gateContextLabel(req, session)
     if (req.method === 'confirm') {
-      needsYouConfirmGates.push({ request: req, session, title, subtitle })
+      needsYouConfirmGates.push({ request: req, session, targetPath, title, subtitle })
     } else if (req.method === 'ask_question') {
-      needsYouQuestions.push({ request: req, session, title, subtitle })
+      needsYouQuestions.push({ request: req, session, targetPath, title, subtitle })
     }
   }
 

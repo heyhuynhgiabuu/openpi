@@ -214,7 +214,29 @@ describe('MobileShell gate routing partition & Inbox inline approvals', () => {
       activeReviewChangeCount: 0,
     })
     expect(grouped.needsYouQuestions).toHaveLength(1)
+    expect(grouped.needsYouQuestions[0]?.targetPath).toBe('durable://1')
     expect(grouped.running.map((i) => i.session.path)).toEqual(['durable://1'])
     expect(grouped.recent.map((i) => i.session.path)).toEqual(['durable://2', 'durable://3'])
+
+    // Unloaded session ask_question still resolves durable://<id> targetPath instead of being orphaned.
+    const unloadedAsk: ExtensionUiRequest = {
+      id: 'ask:99',
+      method: 'ask_question',
+      title: 'Desktop question',
+      questions: [{ question: 'Proceed?', options: ['Yes'] }],
+      context: { conversationId: 99, rootConversationId: 99 },
+    }
+    const unloaded = groupMobileInbox({
+      sessions: [s1],
+      activity: [],
+      notifications: [],
+      uiQueue: [unloadedAsk],
+      pinnedSessions: new Set(),
+      activeSessionPath: 'durable://1',
+      activeStreaming: false,
+      activeReviewChangeCount: 0,
+    })
+    expect(unloaded.needsYouQuestions[0]?.session).toBeNull()
+    expect(unloaded.needsYouQuestions[0]?.targetPath).toBe('durable://99')
   })
 })

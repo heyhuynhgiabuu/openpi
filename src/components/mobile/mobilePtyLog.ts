@@ -44,7 +44,10 @@ export function parsePtyLogChunk(raw: string): ParsedPtyLogChunk {
           const b = raw.charCodeAt(j)
           if (b >= 0x40 && b <= 0x7e) {
             const params = raw.slice(i + 2, j)
-            if (b === 0x4a && (params === '2' || params === '3')) cleared = true
+            if (b === 0x4a && (params === '2' || params === '3')) {
+              cleared = true
+              out = ''
+            }
             j += 1
             break
           }
@@ -68,6 +71,14 @@ export function parsePtyLogChunk(raw: string): ParsedPtyLogChunk {
           }
           j += 1
         }
+        i = j
+        continue
+      }
+      // ISO-2022 nF sequences: ESC + intermediate bytes (0x20..0x2f) + final byte (0x30..0x7e), e.g. ESC(B
+      if (next >= 0x20 && next <= 0x2f) {
+        let j = i + 2
+        while (j < raw.length && raw.charCodeAt(j) >= 0x20 && raw.charCodeAt(j) <= 0x2f) j += 1
+        if (j < raw.length && raw.charCodeAt(j) >= 0x30 && raw.charCodeAt(j) <= 0x7e) j += 1
         i = j
         continue
       }

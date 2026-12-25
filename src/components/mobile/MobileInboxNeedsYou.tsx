@@ -33,12 +33,12 @@ export function MobileInboxNeedsYou(props: MobileInboxNeedsYouProps) {
                     {(sub) => <div class="mobile-gate-subtitle">{sub()}</div>}
                   </Show>
                 </div>
-                <Show when={gate.session}>
-                  {(matched) => (
+                <Show when={gate.targetPath}>
+                  {(path) => (
                     <button
                       type="button"
                       class="mobile-link-btn"
-                      onClick={() => props.onOpenSession(matched().path)}
+                      onClick={() => props.onOpenSession(path())}
                     >
                       Open
                     </button>
@@ -65,9 +65,9 @@ export function MobileInboxNeedsYou(props: MobileInboxNeedsYouProps) {
               <button
                 type="button"
                 class="mobile-inbox-row-main"
-                disabled={!item.session}
+                disabled={!item.targetPath}
                 onClick={() => {
-                  if (item.session) props.onOpenSession(item.session.path)
+                  if (item.targetPath) props.onOpenSession(item.targetPath)
                 }}
               >
                 <div class="mobile-inbox-row-top">
@@ -76,9 +76,9 @@ export function MobileInboxNeedsYou(props: MobileInboxNeedsYouProps) {
                 </div>
                 <div class="mobile-inbox-row-meta">
                   <span>
-                    {item.session
+                    {item.targetPath
                       ? (item.subtitle ?? 'Tap to answer in Live Run')
-                      : 'Session unavailable in current workspace list'}
+                      : 'Session link unavailable'}
                   </span>
                 </div>
               </button>

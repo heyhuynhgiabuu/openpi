@@ -78,6 +78,7 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
   })
 
   createTrackedEffect(() => {
+    if (source() === 'git' && gitState.gitLoading()) return
     const list = visibleItems()
     const current = untrack(selectedPath)
     if (list.length === 0) {
@@ -168,6 +169,12 @@ export function MobileDiffReview(props: MobileDiffReviewProps) {
       </Show>
 
       <div class="mobile-scroll-body mobile-diff-body">
+        <Show when={source() === 'git' && gitState.gitError()}>
+          {(err) => <div class="mobile-error-banner">{err()}</div>}
+        </Show>
+        <Show when={source() === 'last-turn' && props.agentReview.error}>
+          {(err) => <div class="mobile-error-banner">{err()}</div>}
+        </Show>
         <Show
           when={!gitState.gitLoading() || source() === 'last-turn'}
           fallback={<p class="mobile-empty-note">Loading git changes…</p>}

@@ -78,10 +78,19 @@ describe('useVisualViewport', () => {
     expect(document.documentElement.dataset.keyboardOpen).toBe('true')
     expect(screen.getByTestId('vv').textContent).toBe('500:24:true')
 
-    fakeVv.offsetTop = 60
+    fakeVv.offsetTop = 300
     emit('scroll')
     flush()
-    expect(document.documentElement.style.getPropertyValue('--mobile-vv-offset-top')).toBe('60px')
+    // Keyboard remains open even when iOS Safari pans offsetTop toward innerHeight - vv.height.
+    expect(document.documentElement.style.getPropertyValue('--mobile-vv-offset-top')).toBe('300px')
+    expect(document.documentElement.dataset.keyboardOpen).toBe('true')
+    expect(screen.getByTestId('vv').textContent).toBe('500:300:true')
+
+    // Pinch-zoom shrinks vv.height without opening the software keyboard.
+    Object.assign(fakeVv, { scale: 1.5, height: 500, offsetTop: 0 })
+    emit('resize')
+    flush()
+    expect(document.documentElement.dataset.keyboardOpen).toBe('false')
 
     unmount()
     expect(document.documentElement.style.getPropertyValue('--mobile-vv-height')).toBe('')
@@ -91,12 +100,12 @@ describe('useVisualViewport', () => {
 })
 
 describe('mobilePtyLog stripping and bounds', () => {
-  it('strips CSI/OSC/OSC633/C1/bidi sequences, resets on ESC[2J, and enforces line/char caps', () => {
+  it('strips CSI/OSC/OSC633/ISO-2022/C1/bidi sequences, resets mid-chunk ESC[2J, and enforces line/char caps', () => {
     const raw =
-      '\x1b]633;P;Cwd=/repo\x07\x1b[32mPASS\x1b[0m \x9b31mred\u202e \x1b]0;title\x1b\\ok\r\n'
+      '\x1b]633;P;Cwd=/repo\x07\x1b[32mPASS\x1b(B\x1b[0m \x9b31mred\u202e \x1b]0;title\x1b\\ok\r\n'
     expect(parsePtyLogChunk(raw)).toEqual({ cleared: false, text: 'PASS red ok\n' })
 
-    const cleared = appendPtyLogChunk('old output\n', '\x1b[2J\x1b[Hfresh replay\n')
+    const cleared = appendPtyLogChunk('old output\n', 'stale\x1b[2J\x1b[Hfresh replay\n')
     expect(cleared).toBe('fresh replay\n')
 
     const cappedLines = appendPtyLogChunk('', '1\n2\n3\n4\n5', 3, 1000)

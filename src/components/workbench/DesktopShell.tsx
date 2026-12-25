@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createSignal, onSettled } from 'solid-js'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
 import type { createTopBarDerived } from '../../app/topBarDerived'
 import type { useAppModals } from '../../app/useAppModals'
@@ -54,13 +54,17 @@ export interface DesktopShellProps {
   requestDeleteSession: (session: Pick<SessionListItem, 'path' | 'title'>) => void
   toggleSidePanel: () => void
   setGitSyncLabel: (value: string) => void
-  onRegisterRenameTrigger: (fn: () => void) => void
+  onRegisterRenameTrigger: (fn: (() => void) | undefined) => void
 }
 
 /** Existing desktop workbench shell rendered exclusively above `768px`. */
 export function DesktopShell(props: DesktopShellProps) {
   let toggleRefsRef: (() => void) | undefined
   let triggerRename: (() => void) | undefined
+  onSettled(() => () => {
+    triggerRename = undefined
+    props.onRegisterRenameTrigger(undefined)
+  })
   const [, setGitSyncAction] = createSignal<GitSyncAction | null>(null)
   const [, setGitSyncMessage] = createSignal<string | null>(null)
   const { primaryTabs } = props.topBar
