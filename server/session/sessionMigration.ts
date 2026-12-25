@@ -177,6 +177,36 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
     );
     create index if not exists idx_file_sessions_device on file_sessions(device_id);
     create index if not exists idx_file_sessions_expires on file_sessions(expires_at);
+
+    create table if not exists review_seen_state (
+      cwd text not null,
+      source text not null,
+      path text not null,
+      base_sig text not null,
+      diff_hash text,
+      updated_at integer not null,
+      primary key (cwd, source, path)
+    );
+    create index if not exists idx_review_seen_updated
+      on review_seen_state(cwd, source, updated_at);
+
+    create table if not exists agent_review_changes (
+      id text primary key,
+      cwd text not null,
+      session_key text not null default '',
+      path text not null,
+      tool_call_id text not null,
+      tool_name text not null,
+      status text not null,
+      created_at integer not null,
+      total_added integer not null,
+      total_removed integer not null,
+      truncated integer not null default 0,
+      inline_payload_json text,
+      blob_name text
+    );
+    create index if not exists idx_agent_review_scope
+      on agent_review_changes(cwd, session_key, created_at desc);
   `)
   await runSearchMigrations(db)
   await runArtifactMigrations(db)

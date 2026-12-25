@@ -17,6 +17,11 @@ import {
   type SideQuestionAskRequest,
   type SideQuestionEvent,
 } from '../ipc'
+import {
+  reviewSeenBucketSnapshotSchema,
+  type ReviewSeenEntry,
+  type ReviewSeenSource,
+} from '../reviewSeenStorage'
 import type { WebTabState } from './webOpenPiState'
 
 const defaultProjectTrustSchema = z.enum(['ask', 'always', 'never'])
@@ -118,6 +123,28 @@ export function createWebParityMethods(state: WebTabState) {
       abort: (requestId: string) => client.rpc('sideQuestion.abort', { requestId }, abortedSchema),
       onEvent: (cb: (event: SideQuestionEvent) => void): (() => void) =>
         subscribeSet(state.sideQuestionEvents, cb),
+    },
+
+    reviewSeen: {
+      list: (cwd: string, source?: ReviewSeenSource) =>
+        client.rpc(
+          'reviewSeen.list',
+          source ? { cwd, source } : { cwd },
+          z.array(reviewSeenBucketSnapshotSchema)
+        ),
+      mark: (cwd: string, source: ReviewSeenSource, entries: ReadonlyArray<ReviewSeenEntry>) =>
+        client.rpc(
+          'reviewSeen.mark',
+          { cwd, source, entries: [...entries] },
+          reviewSeenBucketSnapshotSchema
+        ),
+      unmark: (cwd: string, source: ReviewSeenSource, path: string) =>
+        client.rpc('reviewSeen.unmark', { cwd, source, path }, reviewSeenBucketSnapshotSchema),
+      clear: async (cwd: string, source?: ReviewSeenSource) => {
+        await client.rpc('reviewSeen.clear', source ? { cwd, source } : { cwd })
+      },
+      onChanged: (cb: (snapshot: z.infer<typeof reviewSeenBucketSnapshotSchema>) => void) =>
+        subscribeSet(state.reviewSeenChanged, cb),
     },
   }
 }

@@ -1,6 +1,7 @@
 import { GateRegistry } from '../server/remote/gates'
 import type { RunningRemoteServer } from '../server/remote/server'
 import type { SseHub } from '../server/remote/sse'
+import { detachAgentReviewStore } from '../server/services/agentReviewPersist'
 import { closeLocalWorkspaceFileSearch } from '../server/services/localFileSearch'
 import type { UnifiedDatabase } from '../server/services/unifiedDb'
 import type { DurableMainHost } from '../server/session/durableMainHost'
@@ -117,6 +118,7 @@ export async function startOpenPiDaemon(
     const activeHost = durableMainHost
     durableMainHost = null
     if (activeHost) await activeHost.close().catch(() => undefined)
+    await detachAgentReviewStore().catch(() => undefined)
     const activeDb = unifiedDb
     unifiedDb = null
     if (activeDb) await activeDb.close().catch(() => undefined)
@@ -172,6 +174,7 @@ export async function startOpenPiDaemon(
       cipherSource: loadedCipher.source,
       sessionIndex,
       permissionStore,
+      reviewSeenStore: stores.reviewSeenStore,
       attachmentStore: stores.attachmentStore,
       sessionSearchIndex: stores.sessionSearchIndex,
       artifactStore: stores.artifactStore,

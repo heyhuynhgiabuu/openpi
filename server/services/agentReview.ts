@@ -1,9 +1,4 @@
-/**
- * Agent review capture and actions — Electron main process only.
- *
- * Capture snapshots files around Pi tool calls; actions accept or revert a
- * review item, either whole-file or per hunk. State lives in agentReviewStore.
- */
+/** Host daemon agent review capture and actions; state lives in agentReviewStore. */
 import type { AgentReviewSummary } from '../../src/lib/ipc'
 import { keepHunkInBefore, revertHunkInAfter, type ReviewHunk } from './agentReviewDiff'
 import {
@@ -54,6 +49,14 @@ export function clearAgentReviewChanges(
   cwd?: string | null,
   sessionKey?: string | null
 ): AgentReviewSummary {
+  if (sessionKey !== undefined) {
+    const targetSession = sessionKey ?? ''
+    for (const key of [...pendingTools.keys()]) {
+      if (key.startsWith(`[${JSON.stringify(targetSession)},`)) pendingTools.delete(key)
+    }
+  } else if (!cwd) {
+    pendingTools.clear()
+  }
   for (const change of listChanges(cwd, sessionKey)) removeChange(change.id)
   emitChanged(cwd, sessionKey)
   return getAgentReviewSummary(cwd, sessionKey)

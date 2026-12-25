@@ -19,6 +19,7 @@ import {
   type SideQuestionEvent,
 } from '../ipc'
 import { daemonCapabilitiesSchema } from './daemonClient'
+import { reviewSeenBucketSnapshotSchema, type ReviewSeenBucketSnapshot } from '../reviewSeenStorage'
 import { setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseFrame } from './sseStream'
 import type { KeyedReplayChannel } from './webOpenPiHelpers'
@@ -92,6 +93,7 @@ export interface GlobalFrameTarget {
   readonly activityUpdates: Set<(entry: ActivityEntry) => void>
   readonly notificationsUpdates: Set<(snapshot: NotificationSnapshot) => void>
   readonly permissionsChanged: Set<() => void>
+  readonly reviewSeenChanged?: Set<(snapshot: ReviewSeenBucketSnapshot) => void>
   readonly extensionUiRequests: Set<(req: ExtensionUiRequest) => void>
   readonly pendingExtensionUi: Map<string, ExtensionUiRequest>
   readonly fileTreeChanged: Set<() => void>
@@ -135,6 +137,13 @@ export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame):
     case 'permissions_changed':
       for (const cb of [...target.permissionsChanged]) cb()
       return
+    case 'review_seen_changed': {
+      const parsed = reviewSeenBucketSnapshotSchema.safeParse(frame.data)
+      if (parsed.success && target.reviewSeenChanged) {
+        for (const cb of [...target.reviewSeenChanged]) cb(parsed.data)
+      }
+      return
+    }
     case 'extension_ui_request': {
       const parsed = extensionUiRequestSchema.safeParse(frame.data)
       if (parsed.success) {

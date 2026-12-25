@@ -1,9 +1,12 @@
 import { z } from 'zod'
+import type { ReviewItem } from '../components/review/reviewCardHelpers'
+import type { GitFileDiff } from './ipc'
 
-export const REVIEW_SEEN_STORAGE_KEY = 'openpi:review-seen:v1'
 export const REVIEW_SEEN_MAX_BUCKETS = 32
 export const REVIEW_SEEN_MAX_PATHS_PER_BUCKET = 500
-export const REVIEW_SEEN_PERSIST_DELAY_MS = 150
+
+export const reviewSeenSourceSchema = z.enum(['git', 'last-turn'])
+export type ReviewSeenSource = z.infer<typeof reviewSeenSourceSchema>
 
 export interface ReviewSeenRecord {
   baseSig: string
@@ -12,172 +15,235 @@ export interface ReviewSeenRecord {
 
 export type ReviewSeenBucketMap = ReadonlyMap<string, ReadonlyMap<string, ReviewSeenRecord>>
 
-const reviewSeenRecordSchema = z.object({
+export const reviewSeenRecordSchema = z.object({
   baseSig: z.string(),
   diffHash: z.string().nullable(),
 })
 
-const persistedBucketSchema = z.object({
-  key: z.string().min(1),
-  updatedAt: z.number().finite(),
-  entries: z.array(z.tuple([z.string().min(1), reviewSeenRecordSchema])),
-})
+export const reviewSeenEntrySchema = z
+  .object({
+    path: z.string().min(1).max(2048),
+    baseSig: z.string().max(512),
+    diffHash: z.string().max(128).nullable(),
+  })
+  .strict()
 
-const persistedReviewSeenSchema = z.object({
-  version: z.literal(1),
-  buckets: z.array(persistedBucketSchema),
-})
+export type ReviewSeenEntry = z.infer<typeof reviewSeenEntrySchema>
 
-type PersistedBucket = z.infer<typeof persistedBucketSchema>
+export const reviewSeenBucketSnapshotSchema = z
+  .object({
+    cwd: z.string().min(1),
+    source: reviewSeenSourceSchema,
+    entries: z.array(reviewSeenEntrySchema),
+    revision: z.number().int().nonnegative().optional(),
+  })
+  .strict()
 
-export interface ReviewSeenHydratedState {
-  buckets: Map<string, Map<string, ReviewSeenRecord>>
-  timestamps: Map<string, number>
+export type ReviewSeenBucketSnapshot = z.infer<typeof reviewSeenBucketSnapshotSchema>
+
+export interface ReviewSeenAPI {
+  list(cwd: string, source?: ReviewSeenSource): Promise<ReviewSeenBucketSnapshot[]>
+  mark(
+    cwd: string,
+    source: ReviewSeenSource,
+    entries: ReadonlyArray<ReviewSeenEntry>
+  ): Promise<ReviewSeenBucketSnapshot>
+  unmark(cwd: string, source: ReviewSeenSource, path: string): Promise<ReviewSeenBucketSnapshot>
+  clear(cwd: string, source?: ReviewSeenSource): Promise<void>
+  onChanged(cb: (snapshot: ReviewSeenBucketSnapshot) => void): () => void
 }
 
-function getStorage(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null
-  } catch {
-    return null
-  }
-}
-
-export function trimReviewSeenBuckets(
-  buckets: ReviewSeenBucketMap,
-  timestamps: ReadonlyMap<string, number>,
-  maxBuckets = REVIEW_SEEN_MAX_BUCKETS,
-  maxPaths = REVIEW_SEEN_MAX_PATHS_PER_BUCKET
-): PersistedBucket[] {
-  const ordered: PersistedBucket[] = []
-  for (const [key, map] of buckets) {
-    if (map.size === 0) continue
-    const allEntries = [...map.entries()]
-    const bounded = allEntries.length > maxPaths ? allEntries.slice(-maxPaths) : allEntries
-    ordered.push({
-      key,
-      updatedAt: timestamps.get(key) ?? 0,
-      entries: bounded,
-    })
-  }
-  ordered.sort((a, b) => b.updatedAt - a.updatedAt)
-  return ordered.length > maxBuckets ? ordered.slice(0, maxBuckets) : ordered
-}
-
-export function loadPersistedReviewSeen(): ReviewSeenHydratedState {
-  const buckets = new Map<string, Map<string, ReviewSeenRecord>>()
-  const timestamps = new Map<string, number>()
-  const storage = getStorage()
-  if (!storage) return { buckets, timestamps }
-
-  let raw: string | null = null
-  try {
-    raw = storage.getItem(REVIEW_SEEN_STORAGE_KEY)
-  } catch {
-    return { buckets, timestamps }
-  }
-  if (!raw) return { buckets, timestamps }
-
-  let decoded: unknown
-  try {
-    decoded = JSON.parse(raw)
-  } catch {
-    return { buckets, timestamps }
-  }
-  const parsed = persistedReviewSeenSchema.safeParse(decoded)
-  if (!parsed.success) return { buckets, timestamps }
-
-  const sorted = [...parsed.data.buckets]
-    .filter((b) => b.entries.length > 0)
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, REVIEW_SEEN_MAX_BUCKETS)
-
-  for (const bucket of sorted) {
-    const trimmed =
-      bucket.entries.length > REVIEW_SEEN_MAX_PATHS_PER_BUCKET
-        ? bucket.entries.slice(-REVIEW_SEEN_MAX_PATHS_PER_BUCKET)
-        : bucket.entries
-    buckets.set(bucket.key, new Map(trimmed))
-    timestamps.set(bucket.key, bucket.updatedAt)
-  }
-  return { buckets, timestamps }
-}
-
-export function savePersistedReviewSeen(
-  buckets: ReviewSeenBucketMap,
-  timestamps: ReadonlyMap<string, number>
+export function pruneReviewSeenBuckets(
+  nextBuckets: Map<string, ReadonlyMap<string, ReviewSeenRecord>>,
+  bucketUpdatedAt: Map<string, number>
 ): void {
-  const storage = getStorage()
-  if (!storage) return
-
-  let list = trimReviewSeenBuckets(buckets, timestamps)
-  if (list.length === 0) {
-    try {
-      storage.removeItem(REVIEW_SEEN_STORAGE_KEY)
-    } catch {
-      // Storage unavailable or blocked.
-    }
-    return
-  }
-
-  while (list.length > 0) {
-    try {
-      storage.setItem(REVIEW_SEEN_STORAGE_KEY, JSON.stringify({ version: 1, buckets: list }))
-      return
-    } catch {
-      if (list.length === 1) return
-      list = list.slice(0, Math.max(1, Math.floor(list.length / 2)))
-    }
+  if (nextBuckets.size <= REVIEW_SEEN_MAX_BUCKETS) return
+  const keysByAge = [...nextBuckets.keys()].sort(
+    (a, b) => (bucketUpdatedAt.get(a) ?? 0) - (bucketUpdatedAt.get(b) ?? 0)
+  )
+  const excess = nextBuckets.size - REVIEW_SEEN_MAX_BUCKETS
+  for (let i = 0; i < excess; i += 1) {
+    const oldest = keysByAge[i]
+    if (!oldest) continue
+    nextBuckets.delete(oldest)
+    bucketUpdatedAt.delete(oldest)
   }
 }
 
-export interface ReviewSeenPersister {
-  schedule(): void
-  flush(): void
-  clear(): void
+export function capReviewSeenEntries(
+  map: Map<string, ReviewSeenRecord>
+): Map<string, ReviewSeenRecord> {
+  if (map.size <= REVIEW_SEEN_MAX_PATHS_PER_BUCKET) return map
+  const excess = map.size - REVIEW_SEEN_MAX_PATHS_PER_BUCKET
+  let removed = 0
+  for (const key of map.keys()) {
+    if (removed >= excess) break
+    map.delete(key)
+    removed += 1
+  }
+  return map
 }
 
-export function createReviewSeenPersister(
-  getState: () => { buckets: ReviewSeenBucketMap; timestamps: ReadonlyMap<string, number> }
-): ReviewSeenPersister {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let dirty = false
-
-  const flush = () => {
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
-    if (!dirty) return
-    dirty = false
-    const state = getState()
-    savePersistedReviewSeen(state.buckets, state.timestamps)
+export function rememberSkippedBackfill(
+  skippedBackfills: Set<string>,
+  bfKey: string,
+  maxEntries = 2_000
+): void {
+  if (skippedBackfills.has(bfKey)) return
+  if (skippedBackfills.size >= maxEntries) {
+    const oldest = skippedBackfills.values().next().value
+    if (oldest) skippedBackfills.delete(oldest)
   }
+  skippedBackfills.add(bfKey)
+}
 
-  if (typeof window !== 'undefined') {
-    window.addEventListener?.('pagehide', flush)
+export function clearSkippedBackfillsForPaths(
+  skippedBackfills: Set<string>,
+  bucketKeyPrefix: string,
+  paths: ReadonlyArray<string>
+): void {
+  if (paths.length === 0 || skippedBackfills.size === 0) return
+  const bucketPrefix = `${bucketKeyPrefix}\0`
+  const pathSet = new Set(paths)
+  for (const key of [...skippedBackfills]) {
+    if (!key.startsWith(bucketPrefix)) continue
+    const rest = key.slice(bucketPrefix.length)
+    const sep = rest.lastIndexOf('\0')
+    if (sep > 0 && pathSet.has(rest.slice(0, sep))) skippedBackfills.delete(key)
   }
+}
 
-  return {
-    schedule() {
-      dirty = true
-      if (timer !== null) return
-      timer = setTimeout(flush, REVIEW_SEEN_PERSIST_DELAY_MS)
-    },
-    flush,
-    clear() {
-      if (timer !== null) {
-        clearTimeout(timer)
-        timer = null
-      }
-      dirty = false
-      const storage = getStorage()
-      if (!storage) return
-      try {
-        storage.removeItem(REVIEW_SEEN_STORAGE_KEY)
-      } catch {
-        // Storage unavailable.
-      }
-    },
+export function clearSkippedBackfillsForCwd(skippedBackfills: Set<string>, cwd: string): void {
+  if (skippedBackfills.size === 0) return
+  const cwdPrefix = `${cwd}\0`
+  for (const key of [...skippedBackfills]) {
+    if (key.startsWith(cwdPrefix)) skippedBackfills.delete(key)
   }
+}
+
+export function recordSyncedCwd(
+  syncedCwds: Set<string>,
+  cwd: string,
+  maxBuckets = REVIEW_SEEN_MAX_BUCKETS
+): void {
+  syncedCwds.delete(cwd)
+  syncedCwds.add(cwd)
+  while (syncedCwds.size > maxBuckets) {
+    const oldest = syncedCwds.values().next().value
+    if (!oldest) break
+    syncedCwds.delete(oldest)
+  }
+}
+
+export function buildBucketsFromSnapshot(
+  current: ReviewSeenBucketMap,
+  key: string,
+  entries: ReadonlyArray<ReviewSeenEntry>,
+  bucketUpdatedAt: Map<string, number>,
+  timestamp: number
+): Map<string, ReadonlyMap<string, ReviewSeenRecord>> {
+  const nextBuckets = new Map(current)
+  if (entries.length === 0) {
+    nextBuckets.delete(key)
+    bucketUpdatedAt.delete(key)
+    return nextBuckets
+  }
+  const nextMap = new Map<string, ReviewSeenRecord>()
+  for (const entry of entries) {
+    nextMap.set(entry.path, { baseSig: entry.baseSig, diffHash: entry.diffHash })
+  }
+  bucketUpdatedAt.set(key, timestamp)
+  nextBuckets.set(key, capReviewSeenEntries(nextMap))
+  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
+  return nextBuckets
+}
+
+export function upsertBucketEntries(
+  current: ReviewSeenBucketMap,
+  key: string,
+  entries: ReadonlyArray<{ path: string; fingerprint: ReviewSeenRecord }>,
+  bucketUpdatedAt: Map<string, number>,
+  timestamp: number
+): Map<string, ReadonlyMap<string, ReviewSeenRecord>> {
+  bucketUpdatedAt.set(key, timestamp)
+  const nextBuckets = new Map(current)
+  const nextMap = new Map(current.get(key) ?? [])
+  for (const entry of entries) {
+    nextMap.delete(entry.path)
+    nextMap.set(entry.path, entry.fingerprint)
+  }
+  nextBuckets.set(key, capReviewSeenEntries(nextMap))
+  pruneReviewSeenBuckets(nextBuckets, bucketUpdatedAt)
+  return nextBuckets
+}
+
+export function removeBucketEntry(
+  current: ReviewSeenBucketMap,
+  key: string,
+  path: string,
+  bucketUpdatedAt: Map<string, number>,
+  timestamp: number
+): Map<string, ReadonlyMap<string, ReviewSeenRecord>> | null {
+  const existing = current.get(key)
+  if (!existing || !existing.has(path)) return null
+  const nextBuckets = new Map(current)
+  const nextMap = new Map(existing)
+  nextMap.delete(path)
+  if (nextMap.size === 0) {
+    nextBuckets.delete(key)
+    bucketUpdatedAt.delete(key)
+  } else {
+    bucketUpdatedAt.set(key, timestamp)
+    nextBuckets.set(key, nextMap)
+  }
+  return nextBuckets
+}
+
+/** Fast deterministic FNV-1a 32-bit hex digest for diff change fingerprinting. */
+export function hashReviewText(value: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+export function computeReviewItemFingerprint(
+  item: ReviewItem,
+  loadedGitDiff: GitFileDiff | null
+): ReviewSeenRecord {
+  if (item.kind === 'agent') {
+    const change = item.agentChange
+    const baseSig = `agent:${item.statusLabel}:${item.added}:${item.removed}:${change?.id ?? ''}`
+    const diffText = change?.diff ?? `${change?.beforeContent ?? ''}\0${change?.afterContent ?? ''}`
+    return { baseSig, diffHash: hashReviewText(diffText) }
+  }
+  const stagedFlag = item.gitFile?.staged ? 1 : 0
+  const baseSig = `git:${item.statusLabel}:${item.added}:${item.removed}:${stagedFlag}`
+  if (!loadedGitDiff) return { baseSig, diffHash: null }
+  const diffPayload =
+    loadedGitDiff.rawPatch || `${loadedGitDiff.oldContent ?? ''}\0${loadedGitDiff.newContent ?? ''}`
+  return { baseSig, diffHash: hashReviewText(diffPayload) }
+}
+
+/**
+ * Classify a review item against the last seen snapshot.
+ * Handles lazy Git diffs asymmetrically: expanding a file that was marked seen while
+ * collapsed (`record.diffHash === null`) does NOT falsely mark it `updated`.
+ */
+export function classifyReviewItemSeen(
+  record: ReviewSeenRecord | undefined,
+  current: ReviewSeenRecord
+): 'new' | 'updated' | 'seen' {
+  if (!record) return 'new'
+  if (record.baseSig !== current.baseSig) return 'updated'
+  if (
+    record.diffHash !== null &&
+    current.diffHash !== null &&
+    record.diffHash !== current.diffHash
+  ) {
+    return 'updated'
+  }
+  return 'seen'
 }

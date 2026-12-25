@@ -5,11 +5,13 @@ import type { GateRegistry } from '../server/remote/gates'
 import type { RemoteCapabilities } from '../server/remote/protocol'
 import { SseHub } from '../server/remote/sse'
 import type { ProviderLoginEvent } from '../src/lib/ipc'
+import { initAgentReviewStore } from '../server/services/agentReviewPersist'
 import { onAgentReviewChanged } from '../server/services/agentReviewStore'
 import { createArtifactStore, type ArtifactStore } from '../server/services/artifactStore'
 import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 import { openPermissionStore, type PermissionStore } from '../server/services/permissionStore'
 import { registerHardProtectedRoots } from '../server/services/protectedPaths'
+import { createReviewSeenStore, type ReviewSeenStore } from '../server/services/reviewSeenStore'
 import { openUnifiedDatabase, type UnifiedDatabase } from '../server/services/unifiedDb'
 import { createDurableMainHost, type DurableMainHost } from '../server/session/durableMainHost'
 import {
@@ -36,6 +38,7 @@ export interface OpenedDaemonStores {
   readonly unifiedDb: UnifiedDatabase
   readonly sessionIndex: SessionIndexStore
   readonly permissionStore: PermissionStore
+  readonly reviewSeenStore: ReviewSeenStore
   readonly attachmentStore: ConversationAttachmentStore
   readonly sessionSearchIndex: SessionSearchIndex
   readonly artifactStore: ArtifactStore
@@ -77,6 +80,8 @@ export async function openDaemonCoreStores(params: {
     await sessionIndex.upsertWorkspace(canonical)
   }
   const permissionStore = await openPermissionStore(unifiedDb.db, sessionIndex)
+  const reviewSeenStore = createReviewSeenStore(unifiedDb.db)
+  await initAgentReviewStore({ db: unifiedDb.db, dataDir: params.dataDir, log: params.log })
   const sessionSearchIndex = createSessionSearchIndex(unifiedDb.db)
   const artifactStore = createArtifactStore(unifiedDb.db)
   const notificationStore = createNotificationStore(unifiedDb.db)
@@ -98,6 +103,7 @@ export async function openDaemonCoreStores(params: {
     unifiedDb,
     sessionIndex,
     permissionStore,
+    reviewSeenStore,
     attachmentStore,
     sessionSearchIndex,
     artifactStore,

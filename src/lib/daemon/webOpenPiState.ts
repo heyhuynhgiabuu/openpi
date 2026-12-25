@@ -14,6 +14,7 @@ import {
   type SideQuestionEvent,
   sessionEventSchema,
 } from '../ipc'
+import type { ReviewSeenBucketSnapshot } from '../reviewSeenStorage'
 import type { DaemonClient } from './daemonClient'
 import { setActiveWebCwd } from './runtimeCapabilities'
 import type { SseFrame, SseStatus } from './sseStream'
@@ -53,6 +54,8 @@ export interface WebTabState {
   readonly activityUpdates: Set<(entry: ActivityEntry) => void>
   readonly notificationsUpdates: Set<(snapshot: NotificationSnapshot) => void>
   readonly permissionsChanged: Set<() => void>
+  readonly reviewSeenChanged: Set<(snapshot: ReviewSeenBucketSnapshot) => void>
+  readonly reviewSeenResync: Set<() => void>
   readonly extensionUiRequests: Set<(req: ExtensionUiRequest) => void>
   readonly fileTreeChanged: Set<() => void>
   readonly gitStatusChanged: Set<(status: GitStatusResult) => void>
@@ -86,6 +89,8 @@ export function createWebTabState(
   const activityUpdates = new Set<(entry: ActivityEntry) => void>()
   const notificationsUpdates = new Set<(snapshot: NotificationSnapshot) => void>()
   const permissionsChanged = new Set<() => void>()
+  const reviewSeenChanged = new Set<(snapshot: ReviewSeenBucketSnapshot) => void>()
+  const reviewSeenResync = new Set<() => void>()
   const extensionUiRequests = new Set<(req: ExtensionUiRequest) => void>()
   const pendingExtensionUi = new Map<string, ExtensionUiRequest>()
   const fileTreeChanged = new Set<() => void>()
@@ -109,7 +114,7 @@ export function createWebTabState(
     getActiveConversationId: () => state.activeConversationId,
     isDisposed: () => disposed,
     onResync: () => {
-      for (const set of [indexUpdated, permissionsChanged, fileTreeChanged]) {
+      for (const set of [indexUpdated, permissionsChanged, fileTreeChanged, reviewSeenResync]) {
         for (const cb of [...set]) cb()
       }
     },
@@ -142,6 +147,8 @@ export function createWebTabState(
     activityUpdates,
     notificationsUpdates,
     permissionsChanged,
+    reviewSeenChanged,
+    reviewSeenResync,
     extensionUiRequests,
     fileTreeChanged,
     gitStatusChanged,
@@ -198,6 +205,7 @@ export function createWebTabState(
           activityUpdates,
           notificationsUpdates,
           permissionsChanged,
+          reviewSeenChanged,
           extensionUiRequests,
           pendingExtensionUi,
           fileTreeChanged,
@@ -243,6 +251,8 @@ export function createWebTabState(
       activityUpdates.clear()
       notificationsUpdates.clear()
       permissionsChanged.clear()
+      reviewSeenChanged.clear()
+      reviewSeenResync.clear()
       extensionUiRequests.clear()
       pendingExtensionUi.clear()
       fileTreeChanged.clear()
