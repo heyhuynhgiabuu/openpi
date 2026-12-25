@@ -6,7 +6,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { MAX_PUSH_SUBS_PER_DEVICE, PushStore } from '../daemon/pushStore'
 import { RemoteDeviceStore } from '../server/remote/devices'
 import { generateVapidKeyPair } from '../server/remote/webPushCrypto'
-import { sendWebPush, validatePushEndpointUrl } from '../server/remote/webPushSender'
+import {
+  encodePushTopic,
+  isValidPushTopic,
+  sendWebPush,
+  validatePushEndpointUrl,
+} from '../server/remote/webPushSender'
 import { createAesGcmCredentialCipher } from '../daemon/credentialCipher'
 import type { CredentialCipher } from '../server/services/credentials/credentialStore'
 import { runMigrations } from '../server/session/sessionMigration'
@@ -63,6 +68,13 @@ describe('webPushSender SSRF & HTTP contract', () => {
     expect(validatePushEndpointUrl('https://web.push.apple.com.evil.com/send')).toBeNull()
     expect(validatePushEndpointUrl('https://127.0.0.1/send')).toBeNull()
     expect(validatePushEndpointUrl('https://[::1]/send')).toBeNull()
+
+    // Apple APNs rejects non-canonical / len%4===1 base64url Topic strings (e.g. 9-char 'coca-test').
+    expect(isValidPushTopic('coca-test')).toBe(false)
+    expect(isValidPushTopic('coca-gate')).toBe(false)
+    expect(isValidPushTopic(encodePushTopic('coca:gate'))).toBe(true)
+    expect(isValidPushTopic(encodePushTopic('coca:inbox'))).toBe(true)
+    expect(isValidPushTopic(encodePushTopic('coca:test'))).toBe(true)
   })
 
   it('blocks private DNS resolution before socket connect and treats 3xx as error / 410 as gone', async () => {
@@ -91,6 +103,7 @@ describe('webPushSender SSRF & HTTP contract', () => {
     expect(fakeReq).not.toHaveBeenCalled()
 
     const { fn: okReq, captured } = makeFakeHttpsRequest(201)
+    const gateTopic = encodePushTopic('coca:gate')
     const okRes = await sendWebPush(
       {
         endpoint: 'https://web.push.apple.com/Q1',
@@ -101,7 +114,7 @@ describe('webPushSender SSRF & HTTP contract', () => {
         vapidSubject: 'https://coca.hbuu.tech',
         ttlSeconds: 300,
         urgency: 'high',
-        topic: 'coca-gate',
+        topic: gateTopic,
       },
       {
         lookupFn: async () => [{ address: '17.57.144.22', family: 4 }],
@@ -115,7 +128,7 @@ describe('webPushSender SSRF & HTTP contract', () => {
     expect(hdrs['Content-Encoding']).toBe('aes128gcm')
     expect(hdrs.TTL).toBe('300')
     expect(hdrs.Urgency).toBe('high')
-    expect(hdrs.Topic).toBe('coca-gate')
+    expect(hdrs.Topic).toBe(gateTopic)
 
     const { fn: redirReq } = makeFakeHttpsRequest(302)
     const redirRes = await sendWebPush(

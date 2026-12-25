@@ -47,6 +47,25 @@ const MAX_RESPONSE_BYTES = 8192
 const DEFAULT_TIMEOUT_MS = 10_000
 const TOPIC_RE = /^[A-Za-z0-9_-]{1,32}$/
 
+/**
+ * Validates an RFC 8030 §5.4 Web Push `Topic` header. Apple APNs strictly decodes
+ * `Topic` as unpadded base64url (RFC 4648 §5), rejecting `len % 4 === 1` and non-canonical
+ * strings with `400 BadWebPushTopic`.
+ */
+export function isValidPushTopic(topic: string): boolean {
+  if (!TOPIC_RE.test(topic) || topic.length % 4 === 1) return false
+  return Buffer.from(topic, 'base64url').toString('base64url') === topic
+}
+
+/** Encodes a short label (<= 24 UTF-8 bytes) into a canonical RFC 8030 base64url Topic. */
+export function encodePushTopic(label: string): string {
+  const encoded = Buffer.from(label, 'utf8').toString('base64url')
+  if (!isValidPushTopic(encoded)) {
+    throw new Error(`Push topic label "${label}" exceeds 32-char base64url limit`)
+  }
+  return encoded
+}
+
 function isAllowedPushHost(hostname: string): boolean {
   const lower = hostname.toLowerCase()
   if (!lower || lower.endsWith('.')) return false
@@ -125,7 +144,7 @@ export async function sendWebPush(
     TTL: String(Math.max(0, Math.floor(params.ttlSeconds))),
     Urgency: params.urgency,
   }
-  if (params.topic && TOPIC_RE.test(params.topic)) {
+  if (params.topic && isValidPushTopic(params.topic)) {
     headers.Topic = params.topic
   }
 

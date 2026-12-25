@@ -1,5 +1,6 @@
 import type { DeviceRole } from '../server/remote/devices'
 import {
+  encodePushTopic,
   sendWebPush,
   type PushUrgency,
   type WebPushSendParams,
@@ -145,7 +146,7 @@ export class PushService {
       void this.dispatchOpaque({
         kind: 'gate',
         tag: `gate-${request.id.slice(0, 24)}`,
-        topic: 'coca-gate',
+        topic: encodePushTopic('coca:gate'),
         ttlSeconds: 300,
         urgency: 'high',
       })
@@ -172,7 +173,7 @@ export class PushService {
       void this.dispatchOpaque({
         kind: 'inbox',
         tag: 'coca-inbox',
-        topic: 'coca-inbox',
+        topic: encodePushTopic('coca:inbox'),
         ttlSeconds: 3600,
         urgency: 'normal',
       })
@@ -192,7 +193,7 @@ export class PushService {
     return this.deliverToSubscriptions(subs, {
       kind: 'inbox',
       tag: 'coca-test',
-      topic: 'coca-test',
+      topic: encodePushTopic('coca:test'),
       ttlSeconds: 300,
       urgency: 'high',
     })
