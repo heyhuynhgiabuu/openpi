@@ -4,6 +4,7 @@ import { DaemonRpcError } from './daemonClient'
 
 const OWNER_TOKEN_KEY = 'coca:web:deviceToken'
 const VIEWER_TOKEN_KEY = 'coca:web:viewerToken'
+const PENDING_VIEWER_INVITE_KEY = 'coca:web:pendingViewerInvite'
 const VIEWER_HASH_PREFIX = '#viewer='
 
 export type ActiveTokenSlot = 'owner' | 'viewer'
@@ -66,26 +67,50 @@ export function readInitialWebToken(): StoredWebToken | null {
   return null
 }
 
+export function readPendingViewerInvite(): string | null {
+  try {
+    return typeof sessionStorage !== 'undefined'
+      ? sessionStorage.getItem(PENDING_VIEWER_INVITE_KEY)
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function writePendingViewerInvite(token: string | null): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    if (token) sessionStorage.setItem(PENDING_VIEWER_INVITE_KEY, token)
+    else sessionStorage.removeItem(PENDING_VIEWER_INVITE_KEY)
+  } catch {
+    // Storage unavailable.
+  }
+}
+
 /**
- * Extracts a `#viewer=<invite>` fragment from the current URL and immediately strips it via
- * `history.replaceState` so the single-use invite never remains in the URL bar or history.
+ * Extracts a `#viewer=<invite>` fragment from the current URL, strips it via `history.replaceState`,
+ * and persists it in tab-scoped `sessionStorage` so Retry or Cloudflare Access sign-in reload can
+ * resume redemption without losing the invite.
  */
 export function consumeViewerInviteFromHash(): string | null {
   if (typeof window === 'undefined') return null
   const hash = window.location.hash ?? ''
-  if (!hash.startsWith(VIEWER_HASH_PREFIX)) return null
+  if (!hash.startsWith(VIEWER_HASH_PREFIX)) return readPendingViewerInvite()
   const raw = hash.slice(VIEWER_HASH_PREFIX.length).trim()
   try {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
   } catch {
     // Ignore restricted history environments.
   }
-  if (raw.length === 0) return null
+  if (raw.length === 0) return readPendingViewerInvite()
+  let decoded = raw
   try {
-    return decodeURIComponent(raw)
+    decoded = decodeURIComponent(raw)
   } catch {
-    return raw
+    decoded = raw
   }
+  writePendingViewerInvite(decoded)
+  return decoded
 }
 
 export async function redeemViewerInviteHttp(

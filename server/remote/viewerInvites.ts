@@ -73,8 +73,10 @@ export class ViewerInviteRegistry {
     | { readonly ok: true; readonly name: string; readonly deviceTtlMs: number }
     | { readonly ok: false; readonly reason: 'rate_limited' | 'bad_code' } {
     const now = this.now()
-    if (this.isRateLimited(ip, now)) return { ok: false, reason: 'rate_limited' }
-    this.attempts.push({ ip, at: now })
+    const cutoff = now - ATTEMPTS_WINDOW_MS
+    this.attempts = this.attempts.filter((a) => a.at >= cutoff)
+    const byIp = this.attempts.filter((a) => a.ip === ip).length
+    if (byIp >= MAX_ATTEMPTS_PER_IP) return { ok: false, reason: 'rate_limited' }
     this.pruneExpired(now)
 
     const candidate = createHash('sha256').update(inviteToken, 'utf8').digest()
@@ -89,20 +91,18 @@ export class ViewerInviteRegistry {
         matchedIndex = i
       }
     }
-    if (matchedIndex === -1) return { ok: false, reason: 'bad_code' }
-    const [consumed] = this.pending.splice(matchedIndex, 1)
-    if (!consumed) return { ok: false, reason: 'bad_code' }
-    return { ok: true, name: consumed.name, deviceTtlMs: consumed.deviceTtlMs }
+    if (matchedIndex !== -1) {
+      const [consumed] = this.pending.splice(matchedIndex, 1)
+      if (consumed) return { ok: true, name: consumed.name, deviceTtlMs: consumed.deviceTtlMs }
+    }
+    this.attempts.push({ ip, at: now })
+    if (this.attempts.length >= GLOBAL_LOCKOUT_ATTEMPTS) {
+      return { ok: false, reason: 'rate_limited' }
+    }
+    return { ok: false, reason: 'bad_code' }
   }
 
   private pruneExpired(now: number): void {
     this.pending = this.pending.filter((entry) => entry.inviteExpiresAt > now)
-  }
-
-  private isRateLimited(ip: string, now: number): boolean {
-    const cutoff = now - ATTEMPTS_WINDOW_MS
-    this.attempts = this.attempts.filter((a) => a.at >= cutoff)
-    const byIp = this.attempts.filter((a) => a.ip === ip).length
-    return byIp >= MAX_ATTEMPTS_PER_IP || this.attempts.length >= GLOBAL_LOCKOUT_ATTEMPTS
   }
 }

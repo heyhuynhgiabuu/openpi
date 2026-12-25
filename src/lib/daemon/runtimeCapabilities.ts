@@ -56,6 +56,23 @@ export function setRuntimeCapabilities(patch: Partial<RuntimeCapabilities>): voi
   setCapabilities((prev) => ({ ...prev, ...patch }))
 }
 
+export function applyRuntimeCapabilityPatch(caps: {
+  readonly controlEnabled: boolean
+  readonly deviceRole?: RemoteDeviceRole
+  readonly deviceExpiresAt?: string | null
+}): void {
+  const patch: Partial<RuntimeCapabilities> = { controlEnabled: caps.controlEnabled }
+  if (caps.deviceRole !== undefined) {
+    patch.deviceRole = caps.deviceRole
+    patch.canManageDevices = caps.deviceRole === 'owner'
+    patch.canCreateWorktree = caps.deviceRole !== 'viewer'
+  }
+  if (caps.deviceExpiresAt !== undefined) {
+    patch.deviceExpiresAt = caps.deviceExpiresAt
+  }
+  setRuntimeCapabilities(patch)
+}
+
 export function resetRuntimeCapabilities(): void {
   setCapabilities({ ...DESKTOP_RUNTIME_CAPABILITIES })
   setWebCwd(null)

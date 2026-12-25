@@ -11,6 +11,17 @@ export interface PairRouteOptions {
   socketPath?: string
 }
 
+function resolveClientIp(request: IncomingMessage, trustProxy?: boolean): string {
+  if (trustProxy) {
+    const forwarded = request.headers['cf-connecting-ip']
+    if (typeof forwarded === 'string') {
+      const trimmed = forwarded.trim()
+      if (trimmed.length > 0 && trimmed.length <= 64 && !/\s/.test(trimmed)) return trimmed
+    }
+  }
+  return request.socket.remoteAddress ?? 'unknown'
+}
+
 export async function handlePairRequest(
   options: PairRouteOptions,
   state: BoundServerState,
@@ -72,7 +83,7 @@ export async function handleViewerRedeemRequest(
     respond(response, 403, { error: 'bad_code' })
     return
   }
-  const ip = request.socket.remoteAddress ?? 'unknown'
+  const ip = resolveClientIp(request, options.trustProxy)
   const result = await options.auth.redeemViewerInvite(decoded.data.inviteToken, ip)
   if (!result.ok) {
     if (result.reason === 'rate_limited') respond(response, 429, { error: 'rate_limited' })

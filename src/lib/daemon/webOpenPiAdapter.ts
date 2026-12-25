@@ -9,7 +9,7 @@ import type {
   SessionReady,
 } from '../ipc'
 import { DaemonRpcError, type DaemonClient } from './daemonClient'
-import { setRuntimeCapabilities } from './runtimeCapabilities'
+import { applyRuntimeCapabilityPatch, setRuntimeCapabilities } from './runtimeCapabilities'
 import type { SseStatus } from './sseStream'
 import { attachReviewSeenBackend } from '../reviewSeenState'
 import { createWebArtifactMethods } from './webCocaArtifacts'
@@ -56,7 +56,26 @@ function subscribeSet<T>(set: Set<T>, item: T): () => void {
 }
 
 export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpenPiAdapter {
-  const state = createWebTabState(options.client, options.onStreamStatus)
+  let disposed = false
+  let lastStreamStatus: SseStatus = 'closed'
+  const refreshCapabilities = async (): Promise<void> => {
+    const caps = await options.client.capabilities()
+    if (disposed) return
+    const deviceRole = caps.deviceRole ?? 'owner'
+    applyRuntimeCapabilityPatch({
+      controlEnabled: caps.controlEnabled,
+      deviceRole,
+      deviceExpiresAt: caps.deviceExpiresAt ?? null,
+    })
+  }
+  const state = createWebTabState(options.client, (status) => {
+    const reconnected = lastStreamStatus === 'reconnecting' && status === 'connected'
+    lastStreamStatus = status
+    if (reconnected && !disposed) {
+      void refreshCapabilities().catch(() => undefined)
+    }
+    options.onStreamStatus?.(status)
+  })
   const { openConversationById, ...sessionMethods } = createWebSessionMethods(
     state,
     options.requestWorkspacePick
@@ -77,7 +96,6 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const stubs = createWebDesktopStubs()
 
   let fileSessionTimer: ReturnType<typeof setInterval> | null = null
-  let disposed = false
 
   const refreshFileSession = async (): Promise<number | null> => {
     const ttlSeconds = await options.client.openFileSession()
@@ -143,21 +161,15 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     api,
     start,
     async bootstrap(): Promise<void> {
-      const caps = await options.client.capabilities()
+      await refreshCapabilities()
       if (disposed) return
-      const deviceRole = caps.deviceRole ?? 'owner'
       setRuntimeCapabilities({
         isWebMode: true,
-        controlEnabled: caps.controlEnabled,
-        deviceRole,
-        deviceExpiresAt: caps.deviceExpiresAt ?? null,
         browserAvailable: false,
         canRevealFile: false,
-        canCreateWorktree: deviceRole !== 'viewer',
         canRunInlineShell: false,
         canPickNativeWorkspace: false,
         canManageRemoteHost: false,
-        canManageDevices: deviceRole === 'owner',
         canUpdateApp: false,
         canPreviewHtml: true,
       })

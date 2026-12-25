@@ -4,7 +4,6 @@ import type { PermissionMode } from '../../src/lib/permissionTypes'
 import {
   readPolicyPreferences,
   SANDBOX_NETWORK_EGRESS_PREF_KEY,
-  SANDBOX_STRICT_HOME_READS_PREF_KEY,
 } from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'

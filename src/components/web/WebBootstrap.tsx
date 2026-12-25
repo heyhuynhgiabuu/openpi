@@ -15,6 +15,7 @@ import {
   readOwnerToken,
   redeemViewerInviteHttp,
   writeOwnerToken,
+  writePendingViewerInvite,
   writeViewerToken,
   type ActiveTokenSlot,
 } from '../../lib/daemon/webTokenStorage'
@@ -67,8 +68,14 @@ export function WebBootstrap() {
     }
   }
 
+  const clearPendingViewerInvite = () => {
+    pendingViewerInvite = null
+    writePendingViewerInvite(null)
+  }
+
   const unpair = (message?: string) => {
     connectAttempt += 1
+    clearPendingViewerInvite()
     stopPresence?.()
     stopPresence = null
     const prevToken = token
@@ -107,7 +114,6 @@ export function WebBootstrap() {
   const redeemInviteIfPending = async (): Promise<boolean> => {
     const invite = pendingViewerInvite
     if (!invite) return false
-    pendingViewerInvite = null
     const existingOwner = readOwnerToken()
     if (existingOwner) {
       // Probe with a throwaway client so a stale 401 does not fire `unpair()` and cancel `connectAttempt`.
@@ -117,6 +123,7 @@ export function WebBootstrap() {
       })
       try {
         await probeClient.health()
+        clearPendingViewerInvite()
         token = existingOwner
         tokenSlot = 'owner'
         if (!disposed) setViewerNotice(OWNER_SELF_CLICK_NOTICE)
@@ -131,6 +138,7 @@ export function WebBootstrap() {
       }
     }
     const redeemed = await redeemViewerInviteHttp(client.baseUrl, invite)
+    clearPendingViewerInvite()
     token = redeemed.deviceToken
     tokenSlot = 'viewer'
     writeViewerToken(redeemed.deviceToken)
@@ -175,6 +183,7 @@ export function WebBootstrap() {
     } catch (err) {
       if (disposed || attempt !== connectAttempt) return
       if (err instanceof DaemonRpcError && err.code === 'bad_code') {
+        clearPendingViewerInvite()
         setPairError(err.message)
         setPhase('pairing')
         return
@@ -206,6 +215,7 @@ export function WebBootstrap() {
   })
 
   const handlePaired = (deviceToken: string) => {
+    clearPendingViewerInvite()
     token = deviceToken
     tokenSlot = 'owner'
     writeOwnerToken(deviceToken)

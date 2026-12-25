@@ -5,6 +5,7 @@ import { createRemoteHandlers } from '../server/remote/handlers'
 import type { RemoteHandlers } from '../server/remote/server'
 import type { RemoteFileRouteOptions } from '../server/remote/serverFiles'
 import type { RemoteRpcDispatcher } from '../server/remote/serverRpc'
+import type { SseHub } from '../server/remote/sse'
 import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
@@ -176,5 +177,43 @@ export function buildDaemonFileRoutes(options: {
         request,
         response
       ),
+  }
+}
+
+export function subscribeDeviceLifecycle(deps: {
+  readonly auth: RemoteAuth
+  readonly hub: SseHub
+  readonly fileSessions: FileSessionStore
+  readonly isControlEnabled: () => boolean
+  readonly dropInteractiveForDevice: (deviceId: number, permanent: boolean) => void
+  readonly dropOperatorOAuth: (deviceId: number) => void
+  readonly onDeviceRevoked?: (deviceId: number) => void
+}): () => void {
+  const unsubRevoke = deps.auth.onRevoke((deviceId) => {
+    deps.hub.dropDevice(deviceId)
+    deps.fileSessions.dropDevice(deviceId)
+    deps.dropInteractiveForDevice(deviceId, true)
+    deps.onDeviceRevoked?.(deviceId)
+  })
+  const unsubRole = deps.auth.onRoleChange((deviceId, role) => {
+    if (role === 'viewer') {
+      deps.hub.dropDevice(deviceId)
+      deps.fileSessions.dropDevice(deviceId)
+      deps.dropInteractiveForDevice(deviceId, false)
+      return
+    }
+    if (role === 'operator') {
+      deps.hub.purgeDeviceEvents(deviceId)
+      deps.dropOperatorOAuth(deviceId)
+    }
+    deps.hub.sendToDevice(deviceId, 'control_update', {
+      controlEnabled: deps.isControlEnabled(),
+      hasActiveSession: false,
+      deviceRole: role,
+    })
+  })
+  return () => {
+    unsubRevoke()
+    unsubRole()
   }
 }

@@ -28,6 +28,7 @@ import {
   buildDaemonRpc,
   isAuthorizedLocalAttachmentSession,
   isAuthorizedWritableSession,
+  subscribeDeviceLifecycle,
 } from './remoteWiring'
 import { buildAttachmentRpcMethods } from './rpc/attachmentMethods'
 import { buildArtifactRpcMethods } from './rpc/artifactMethods'
@@ -154,9 +155,11 @@ export async function startDaemonHttpServer(
         isAuthorizedConversation: isAuthorizedActiveConv,
       })
     : []
-  const artifactStore = options.artifactStore
-  const artifactMethods = artifactStore
-    ? buildArtifactRpcMethods({ artifactStore, isAuthorizedConversation: isAuthorizedActiveConv })
+  const artifactMethods = options.artifactStore
+    ? buildArtifactRpcMethods({
+        artifactStore: options.artifactStore,
+        isAuthorizedConversation: isAuthorizedActiveConv,
+      })
     : []
   const remoteTargetMethods = buildRemoteTargetRpcMethods({
     remoteTargetStore: options.remoteTargetStore,
@@ -185,27 +188,18 @@ export async function startDaemonHttpServer(
       interactive.closeAll()
     },
   }
-  const unsubRevokeRaw = options.auth.onRevoke((deviceId) => {
-    options.hub.dropDevice(deviceId)
-    options.fileSessions.dropDevice(deviceId)
-    dropInteractiveForDevice(deviceId, true)
-    options.onDeviceRevoked?.(deviceId)
-  })
-  const unsubRole = options.auth.onRoleChange((deviceId, role) => {
-    if (role === 'viewer') {
-      options.hub.dropDevice(deviceId)
-      options.fileSessions.dropDevice(deviceId)
-      dropInteractiveForDevice(deviceId, false)
-    } else if (role === 'operator') {
-      options.hub.purgeDeviceEvents(deviceId)
+  const unsubRevoke = subscribeDeviceLifecycle({
+    auth: options.auth,
+    hub: options.hub,
+    fileSessions: options.fileSessions,
+    isControlEnabled: options.isControlEnabled,
+    dropInteractiveForDevice,
+    dropOperatorOAuth: (deviceId) => {
       providerOAuth.dropDevice(deviceId)
       mcpOAuth.cancelDevice(deviceId)
-    }
+    },
+    onDeviceRevoked: options.onDeviceRevoked,
   })
-  const unsubRevoke = () => {
-    unsubRevokeRaw()
-    unsubRole()
-  }
   try {
     const wiringDeps = {
       agentDir: options.hostConfig.agentDir,
@@ -258,7 +252,7 @@ export async function startDaemonHttpServer(
       host: options.host,
       getDb: options.getDb,
       attachments: interactive.attachments,
-      artifactStore,
+      artifactStore: options.artifactStore,
       servePreview: (tok, devId, res) => previewStore.servePreview(tok, devId, res),
     })
     const started = await startPrimaryAndLocalServers(

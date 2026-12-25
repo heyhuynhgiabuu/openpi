@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@solidjs/testing-library'
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebBootstrap } from '../src/components/web/WebBootstrap'
 import {
@@ -166,5 +166,56 @@ describe('WebBootstrap #viewer= invite flow & owner self-click safety', () => {
     expect(sessionStorage.getItem('coca:web:viewerToken')).toBe('viewer-tok-after-stale')
     expect(seenUrls.some((u) => u.includes('/api/rpc/push.presence'))).toBe(false)
     expect(screen.getByText(/Read-only viewer session/i)).toBeTruthy()
+  })
+
+  it('preserves pending viewer invite across 429 Retry and CF Access reload', async () => {
+    window.history.replaceState(null, '', '/#viewer=invite-retry-token-777')
+    let redeemCalls = 0
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/viewer/redeem')) {
+        redeemCalls += 1
+        if (redeemCalls === 1) {
+          return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 })
+        }
+        if (redeemCalls === 2) {
+          return new Response(JSON.stringify({ error: 'cf_access_invalid' }), { status: 403 })
+        }
+        return new Response(
+          JSON.stringify({
+            deviceToken: 'viewer-tok-retried',
+            deviceName: 'Guest',
+            role: 'viewer',
+            expiresAt: '2026-12-26T12:00:00.000Z',
+          }),
+          { status: 200 }
+        )
+      }
+      if (url.endsWith('/api/health'))
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      if (url.endsWith('/api/capabilities')) {
+        return new Response(
+          JSON.stringify({ controlEnabled: true, hasActiveSession: false, deviceRole: 'viewer' }),
+          { status: 200 }
+        )
+      }
+      return new Response(JSON.stringify({ ok: true, data: {} }), { status: 200 })
+    }) as unknown as typeof fetch
+
+    const view = render(() => <WebBootstrap />)
+    const retryBtn = await screen.findByRole('button', { name: 'Retry' })
+    expect(sessionStorage.getItem('coca:web:pendingViewerInvite')).toBe('invite-retry-token-777')
+
+    // Second attempt hits CF Access expired -> still keeps pending invite across full reload.
+    fireEvent.click(retryBtn)
+    await screen.findByRole('button', { name: 'Reload to sign in' })
+    expect(sessionStorage.getItem('coca:web:pendingViewerInvite')).toBe('invite-retry-token-777')
+    view.unmount()
+
+    // Simulate reload after CF Access login (hash is already stripped, invite restored from sessionStorage).
+    render(() => <WebBootstrap />)
+    await waitFor(() => expect(screen.getByTestId('mock-app')).toBeTruthy())
+    expect(sessionStorage.getItem('coca:web:pendingViewerInvite')).toBeNull()
+    expect(sessionStorage.getItem('coca:web:viewerToken')).toBe('viewer-tok-retried')
   })
 })

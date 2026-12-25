@@ -110,8 +110,11 @@ export function RemoteSection(props: {
 
   const setRole = (id: number, role: RemoteDeviceRole) =>
     run(async () => {
-      await window.openpi.remoteSetDeviceRole?.(id, role)
-      if (!disposed) await refetch()
+      try {
+        await window.openpi.remoteSetDeviceRole?.(id, role)
+      } finally {
+        if (!disposed) await refetch().catch(() => undefined)
+      }
     })
 
   const createViewerInvite = async (input: {
