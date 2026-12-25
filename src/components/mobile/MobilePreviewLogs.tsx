@@ -84,6 +84,8 @@ export function MobilePreviewLogs(props: MobilePreviewLogsProps) {
 
     const unsubData = pty.onData(({ id, data }) => {
       if (disposed || id !== ptyId) return
+      // Reconnect replay prepends `ESC[2J ESC[H` (see webOpenPiPty); reset any dropped mid-sequence state.
+      if (data.startsWith('\x1b[2J\x1b[H')) parser.reset()
       setLogText((prev) => parser.append(prev, data))
       if (logPreRef) logPreRef.scrollTop = logPreRef.scrollHeight
     })

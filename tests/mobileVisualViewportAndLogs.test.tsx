@@ -233,6 +233,15 @@ describe('MobilePreviewLogs lifecycle and control guard', () => {
     flush()
     expect(screen.getByLabelText('Read-only terminal log tail').textContent).toContain('build ok')
 
+    // Dropped connection mid-OSC recovers cleanly when reconnect replay starts with ESC[2J ESC[H.
+    for (const cb of dataListeners) {
+      cb({ id: 'p-1', data: '\x1b]0;dropped-mid-osc' })
+      cb({ id: 'p-1', data: '\x1b[2J\x1b[Hreplayed ok\r\n' })
+    }
+    flush()
+    const afterReconnect = screen.getByLabelText('Read-only terminal log tail').textContent ?? ''
+    expect(afterReconnect).toBe('replayed ok\n')
+
     // Unterminated escape before exit does not swallow synthetic exit banner.
     for (const cb of dataListeners) cb({ id: 'p-1', data: '\x1b[' })
     for (const cb of exitListeners) cb({ id: 'p-1', code: 0, disconnected: false })
