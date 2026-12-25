@@ -12,6 +12,7 @@ import { GateRegistry } from '../server/remote/gates'
 import { createRemoteHandlers } from '../server/remote/handlers'
 import { startRemoteServer } from '../server/remote/server'
 import { SseHub } from '../server/remote/sse'
+import { ViewerInviteRegistry } from '../server/remote/viewerInvites'
 import { runMigrations } from '../server/session/sessionMigration'
 import { sendRaw } from './daemonRpcHarness'
 
@@ -193,5 +194,26 @@ describe('Viewer invite proxy rate-limit isolation and live role-change push', (
       await server.stop()
       await db.close()
     }
+  })
+
+  it('bounds stored failed attempts at the global cap while still redeeming valid invites from clean IPs', () => {
+    const registry = new ViewerInviteRegistry(() => 1_700_000_000_000)
+    const created = registry.create({ name: 'Clean Viewer', deviceTtlMinutes: 60 })
+
+    for (let i = 0; i < 100; i += 1) {
+      const res = registry.consume(`bad-token-${i}-0000000000`, `198.51.100.${i}`)
+      expect(res.ok).toBe(false)
+      if (!res.ok) {
+        expect(res.reason).toBe(i < 20 ? 'bad_code' : 'rate_limited')
+      }
+    }
+
+    // Stored failure records stay capped at 20 even after 100 rotating-IP misses.
+    const internalAttempts = (registry as unknown as { attempts: unknown[] }).attempts
+    expect(internalAttempts.length).toBe(20)
+
+    // A valid 192-bit invite from a clean IP still succeeds.
+    const valid = registry.consume(created.inviteToken, '203.0.113.77')
+    expect(valid.ok).toBe(true)
   })
 })

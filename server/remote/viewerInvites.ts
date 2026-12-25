@@ -95,10 +95,10 @@ export class ViewerInviteRegistry {
       const [consumed] = this.pending.splice(matchedIndex, 1)
       if (consumed) return { ok: true, name: consumed.name, deviceTtlMs: consumed.deviceTtlMs }
     }
-    this.attempts.push({ ip, at: now })
     if (this.attempts.length >= GLOBAL_LOCKOUT_ATTEMPTS) {
       return { ok: false, reason: 'rate_limited' }
     }
+    this.attempts.push({ ip, at: now })
     return { ok: false, reason: 'bad_code' }
   }
 
