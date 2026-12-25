@@ -33,7 +33,7 @@ export const HOME_SECRET_LITERALS = [
 ] as const
 
 /**
- * Opt-in macOS Seatbelt read-side deny list (`policy.sandbox_strict_home_reads`).
+ * Default-on macOS Seatbelt read-side deny list (`policy.sandbox_strict_home_reads`).
  * Preserves dev toolchains (`~/.config/git`, `~/.nvm`, `~/.cargo`, `~/.rustup`, `~/.pyenv`, `~/.local`).
  */
 export const STRICT_HOME_READ_DENY_SUBPATHS = [

@@ -1,0 +1,108 @@
+import { z } from 'zod'
+import { DaemonRpcError } from './daemonClient'
+
+const OWNER_TOKEN_KEY = 'coca:web:deviceToken'
+const VIEWER_TOKEN_KEY = 'coca:web:viewerToken'
+const VIEWER_HASH_PREFIX = '#viewer='
+
+export type ActiveTokenSlot = 'owner' | 'viewer'
+
+export interface StoredWebToken {
+  readonly token: string
+  readonly slot: ActiveTokenSlot
+}
+
+const viewerRedeemResponseSchema = z.object({
+  deviceToken: z.string().min(1),
+  deviceName: z.string().min(1),
+  role: z.literal('viewer'),
+  expiresAt: z.string().nullable().optional(),
+})
+
+export type ViewerRedeemResponse = z.infer<typeof viewerRedeemResponseSchema>
+
+export function readOwnerToken(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(OWNER_TOKEN_KEY) : null
+  } catch {
+    return null
+  }
+}
+
+export function writeOwnerToken(token: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (token) localStorage.setItem(OWNER_TOKEN_KEY, token)
+    else localStorage.removeItem(OWNER_TOKEN_KEY)
+  } catch {
+    // Storage unavailable.
+  }
+}
+
+export function readViewerToken(): string | null {
+  try {
+    return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(VIEWER_TOKEN_KEY) : null
+  } catch {
+    return null
+  }
+}
+
+export function writeViewerToken(token: string | null): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return
+    if (token) sessionStorage.setItem(VIEWER_TOKEN_KEY, token)
+    else sessionStorage.removeItem(VIEWER_TOKEN_KEY)
+  } catch {
+    // Storage unavailable.
+  }
+}
+
+export function readInitialWebToken(): StoredWebToken | null {
+  const owner = readOwnerToken()
+  if (owner) return { token: owner, slot: 'owner' }
+  const viewer = readViewerToken()
+  if (viewer) return { token: viewer, slot: 'viewer' }
+  return null
+}
+
+/**
+ * Extracts a `#viewer=<invite>` fragment from the current URL and immediately strips it via
+ * `history.replaceState` so the single-use invite never remains in the URL bar or history.
+ */
+export function consumeViewerInviteFromHash(): string | null {
+  if (typeof window === 'undefined') return null
+  const hash = window.location.hash ?? ''
+  if (!hash.startsWith(VIEWER_HASH_PREFIX)) return null
+  const raw = hash.slice(VIEWER_HASH_PREFIX.length).trim()
+  try {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  } catch {
+    // Ignore restricted history environments.
+  }
+  return raw.length > 0 ? decodeURIComponent(raw) : null
+}
+
+export async function redeemViewerInviteHttp(
+  baseUrl: string,
+  inviteToken: string,
+  fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init)
+): Promise<ViewerRedeemResponse> {
+  const normalized = baseUrl.replace(/\/+$/, '')
+  const response = await fetchImpl(`${normalized}/api/viewer/redeem`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ inviteToken }),
+    redirect: 'manual',
+  })
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw new DaemonRpcError(429, 'rate_limited', 'Too many viewer link attempts. Wait a moment.')
+    }
+    throw new DaemonRpcError(
+      response.status,
+      'bad_code',
+      'Viewer link is invalid, expired, or already used.'
+    )
+  }
+  return viewerRedeemResponseSchema.parse(await response.json())
+}

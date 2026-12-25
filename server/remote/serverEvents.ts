@@ -19,13 +19,22 @@ function parseSingleQueryParam(request: IncomingMessage, key: string): string | 
 export async function handleEventsRoute(params: {
   handler: 'events-v1'
   deviceId: number
+  expiresAtMs?: number | null
   isDeviceActive: (deviceId: number) => Promise<boolean>
   hub: SseHub | undefined
   authorizeConversationEvents: ((conversationId: number) => boolean | Promise<boolean>) | undefined
   request: IncomingMessage
   response: ServerResponse
 }): Promise<void> {
-  const { deviceId, isDeviceActive, hub, authorizeConversationEvents, request, response } = params
+  const {
+    deviceId,
+    expiresAtMs = null,
+    isDeviceActive,
+    hub,
+    authorizeConversationEvents,
+    request,
+    response,
+  } = params
   if (!hub) {
     respond(response, 501, { error: 'not_in_allowlist' })
     return
@@ -73,7 +82,7 @@ export async function handleEventsRoute(params: {
   }
   if (scope === 'conv' && convId !== null) {
     response.writeHead(200, SSE_HEADERS)
-    hub.attachConversation(response, deviceId, convId)
+    hub.attachConversation(response, deviceId, convId, expiresAtMs)
     return
   }
   const rawHeaderCursor = request.headers['last-event-id']
@@ -85,7 +94,7 @@ export async function handleEventsRoute(params: {
         ? headerCursor.trim()
         : null
   response.writeHead(200, SSE_HEADERS)
-  hub.attachMultiplexed(response, deviceId, { conversationId: convId, cursor })
+  hub.attachMultiplexed(response, deviceId, { conversationId: convId, cursor, expiresAtMs })
 }
 
 export async function handleTicketMintRoute(params: {

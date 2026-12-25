@@ -13,6 +13,7 @@
 
 export type RemoteHandlerId =
   | 'pair'
+  | 'viewer-redeem'
   | 'health'
   | 'capabilities'
   | 'events-v1'
@@ -47,6 +48,7 @@ export interface RemoteRoute {
 
 export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'POST', pattern: '/api/pair', handler: 'pair', auth: 'pairing' },
+  { method: 'POST', pattern: '/api/viewer/redeem', handler: 'viewer-redeem', auth: 'pairing' },
   // Web UI shell: fixed public files served from out/renderer without a token —
   // every route that carries data stays bearer-gated. Never a request-derived
   // filesystem path (see daemon/webUi.ts).

@@ -170,25 +170,32 @@ export class PushStore {
     return Number(row?.count ?? 0)
   }
 
-  async listDeliverableSubscriptions(): Promise<PushSubscriptionRecord[]> {
+  async listDeliverableSubscriptions(nowMs = Date.now()): Promise<PushSubscriptionRecord[]> {
     const rows = await this.db.all<RawSubRow>(
       `select s.id, s.device_id, s.endpoint, s.p256dh, s.auth, s.created_at, s.last_used_at, s.last_error
        from push_subscriptions s
        join remote_devices d on d.id = s.device_id
-       where d.revoked_at is null and d.role in ('owner', 'operator')
-       order by s.last_used_at desc`
+       where d.revoked_at is null
+         and (d.expires_at is null or d.expires_at > ?)
+         and d.role in ('owner', 'operator')
+       order by s.last_used_at desc`,
+      new Date(nowMs).toISOString()
     )
     return rows.map(mapSubRow)
   }
 
-  async listForDevice(deviceId: number): Promise<PushSubscriptionRecord[]> {
+  async listForDevice(deviceId: number, nowMs = Date.now()): Promise<PushSubscriptionRecord[]> {
     const rows = await this.db.all<RawSubRow>(
       `select s.id, s.device_id, s.endpoint, s.p256dh, s.auth, s.created_at, s.last_used_at, s.last_error
        from push_subscriptions s
        join remote_devices d on d.id = s.device_id
-       where s.device_id = ? and d.revoked_at is null and d.role in ('owner', 'operator')
+       where s.device_id = ?
+         and d.revoked_at is null
+         and (d.expires_at is null or d.expires_at > ?)
+         and d.role in ('owner', 'operator')
        order by s.last_used_at desc`,
-      deviceId
+      deviceId,
+      new Date(nowMs).toISOString()
     )
     return rows.map(mapSubRow)
   }

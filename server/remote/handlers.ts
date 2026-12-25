@@ -18,13 +18,15 @@ export type RemoteHandlerResult = { status: number; body: unknown } | object
 
 export function createRemoteHandlers(deps: RemoteHandlersDeps): RemoteHandlers {
   const handlers: RemoteHandlers = {
-    capabilities: async () => {
+    capabilities: async (context) => {
       const caps: RemoteCapabilities = {
         controlEnabled: Boolean(deps.isControlEnabled?.()),
         hasActiveSession: false,
       }
       if (deps.isBrowserAvailable) caps.browserAvailable = deps.isBrowserAvailable()
       if (deps.multiSession === true) caps.multiSession = true
+      if (context.role) caps.deviceRole = context.role
+      if (context.expiresAt !== undefined) caps.deviceExpiresAt = context.expiresAt
       return caps
     },
   }

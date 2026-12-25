@@ -22,6 +22,7 @@ import {
   type DeviceRole,
   type RemoteDeviceRow,
 } from './devices'
+import { ViewerInviteRegistry, type ViewerInviteCreated } from './viewerInvites'
 
 const PAIRING_TTL_MS = 5 * 60_000
 const ATTEMPTS_WINDOW_MS = 5 * 60_000
@@ -45,6 +46,7 @@ interface PendingPairing {
 export class RemoteAuth {
   private readonly store: RemoteDeviceStore
   private readonly now: () => number
+  private readonly viewerInvites: ViewerInviteRegistry
   private pending: PendingPairing | null = null
   private attempts: Attempt[] = []
   private readonly revokeListeners = new Set<(deviceId: number) => void>()
@@ -53,6 +55,7 @@ export class RemoteAuth {
   constructor(store: RemoteDeviceStore, now: () => number = Date.now) {
     this.store = store
     this.now = now
+    this.viewerInvites = new ViewerInviteRegistry(now)
   }
 
   /** Starts the one allowed pending pairing. Any previous one is replaced. */
@@ -88,16 +91,47 @@ export class RemoteAuth {
     return { ok: true, deviceToken, device }
   }
 
-  /** Verifies a bearer token and touches the device's last-seen stamp. */
+  /** Mints a single-use time-bounded Read-Only Viewer Invite token (15m redeem TTL). */
+  createViewerInvite(input?: {
+    readonly name?: string
+    readonly deviceTtlMinutes?: number
+  }): ViewerInviteCreated {
+    return this.viewerInvites.create(input)
+  }
+
+  /** Redeems a single-use viewer invite into a time-limited `role: 'viewer'` device token. */
+  async redeemViewerInvite(inviteToken: string, ip: string): Promise<PairResult> {
+    const consumed = this.viewerInvites.consume(inviteToken, ip)
+    if (!consumed.ok) return consumed
+    const nowMs = this.now()
+    const deviceToken = generateDeviceToken()
+    const tokenHash = hashDeviceToken(deviceToken)
+    const expiresAt = new Date(nowMs + consumed.deviceTtlMs)
+    const id = await this.store.create(
+      consumed.name,
+      tokenHash,
+      new Date(nowMs),
+      'viewer',
+      expiresAt
+    )
+    const device = (await this.store.list()).find((row) => row.id === id)
+    if (!device) return { ok: false, reason: 'bad_code' }
+    return { ok: true, deviceToken, device }
+  }
+
+  /** Verifies a bearer token and touches the device's last-seen stamp (skipping expired rows). */
   async verify(token: string): Promise<RemoteDeviceRow | null> {
+    const nowMs = this.now()
+    const nowDate = new Date(nowMs)
     const tokenHash = createHash('sha256').update(token, 'utf8').digest()
     for (const row of await this.store.list()) {
       if (row.revokedAt !== null) continue
+      if (row.expiresAt !== null && Date.parse(row.expiresAt) <= nowMs) continue
       const stored = Buffer.from(row.tokenHash, 'hex')
       if (stored.length === tokenHash.length && timingSafeEqual(stored, tokenHash)) {
-        await this.store.touch(row.id, new Date(this.now()))
+        await this.store.touch(row.id, nowDate)
         // Fresh read so the returned row carries the new last-seen stamp.
-        return this.store.findActiveByHash(tokenHash.toString('hex'))
+        return this.store.findActiveByHash(tokenHash.toString('hex'), nowDate)
       }
     }
     return null
@@ -108,14 +142,14 @@ export class RemoteAuth {
     this.pending = null
   }
 
-  /** Read-only check that `deviceId` has not been revoked (does not write `last_seen_at`). */
+  /** Read-only check that `deviceId` has not been revoked or expired (does not write `last_seen_at`). */
   isDeviceActive(deviceId: number): Promise<boolean> {
-    return this.store.isActive(deviceId)
+    return this.store.isActive(deviceId, new Date(this.now()))
   }
 
   /** Read-only active role lookup (does not write `last_seen_at`). */
   getDeviceRole(deviceId: number): Promise<DeviceRole | null> {
-    return this.store.getActiveRole(deviceId)
+    return this.store.getActiveRole(deviceId, new Date(this.now()))
   }
 
   /** Subscribes to role changes so downgraded devices drop privileged streams/tickets immediately. */
@@ -130,8 +164,8 @@ export class RemoteAuth {
   async setDeviceRole(
     deviceId: number,
     role: DeviceRole
-  ): Promise<'ok' | 'not_found' | 'last_owner'> {
-    const result = await this.store.setRole(deviceId, role)
+  ): Promise<'ok' | 'not_found' | 'last_owner' | 'expiring_device'> {
+    const result = await this.store.setRole(deviceId, role, new Date(this.now()))
     if (result === 'ok') {
       for (const listener of [...this.roleListeners]) {
         try {

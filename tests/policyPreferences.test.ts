@@ -21,7 +21,7 @@ describe('policy preferences', () => {
     expect(readPolicyPreferences(prefs())).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
   })
 

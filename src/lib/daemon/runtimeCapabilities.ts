@@ -1,8 +1,11 @@
 import { createSignal } from 'solid-js'
+import type { RemoteDeviceRole } from '../ipc'
 
 export interface RuntimeCapabilities {
   isWebMode: boolean
   controlEnabled: boolean
+  deviceRole: RemoteDeviceRole
+  deviceExpiresAt: string | null
   browserAvailable: boolean
   canRevealFile: boolean
   canCreateWorktree: boolean
@@ -17,6 +20,8 @@ export interface RuntimeCapabilities {
 export const DESKTOP_RUNTIME_CAPABILITIES: Readonly<RuntimeCapabilities> = {
   isWebMode: false,
   controlEnabled: true,
+  deviceRole: 'owner',
+  deviceExpiresAt: null,
   browserAvailable: false,
   canRevealFile: true,
   canCreateWorktree: true,

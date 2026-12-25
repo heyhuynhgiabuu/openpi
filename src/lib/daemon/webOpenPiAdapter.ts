@@ -145,16 +145,19 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     async bootstrap(): Promise<void> {
       const caps = await options.client.capabilities()
       if (disposed) return
+      const deviceRole = caps.deviceRole ?? 'owner'
       setRuntimeCapabilities({
         isWebMode: true,
         controlEnabled: caps.controlEnabled,
+        deviceRole,
+        deviceExpiresAt: caps.deviceExpiresAt ?? null,
         browserAvailable: false,
         canRevealFile: false,
-        canCreateWorktree: true,
+        canCreateWorktree: deviceRole !== 'viewer',
         canRunInlineShell: false,
         canPickNativeWorkspace: false,
         canManageRemoteHost: false,
-        canManageDevices: true,
+        canManageDevices: deviceRole === 'owner',
         canUpdateApp: false,
         canPreviewHtml: true,
       })

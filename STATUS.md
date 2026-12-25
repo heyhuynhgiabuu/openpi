@@ -6,9 +6,15 @@ Surface state of the Zero-Electron headless daemon and web workbench as of the l
 
 Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev) (`@earendil-works/pi-durable`): make sessions **visible** and **steerable**, keep the **MIT agent core** in Pi (not a second runtime), and treat the user as the **quality gate** — aligned with Pi’s minimal harness and inspectability goals. See **Philosophy** in `ROADMAP.md`.
 
-## Beta (v0.13.0)
+## Beta (v0.13.0 → v0.14.0-dev)
 
 ### Shipped
+
+- **Coca ADE Phase 0–2 (`docs/plans/2026-12-25-coca-ade-roadmap.md`, PRs `#527`–`#549`):**
+  - **Clean-slate `coca` cutover (`PR 0a–0b`):** unified `coca.sqlite`, `COCA_*` env/cookies/doc kinds (`coca.*`), `~/.coca-worktrees/` outside `COCA_DATA_DIR`, keeping `OPENPI_*` scrubbing and legacy protected roots intact.
+  - **Continuity & Core ADE (`PR 1a–1e`):** `owner`/`operator`/`viewer` device roles across RPC/SSE/tickets, multiplexed `GET /api/v1/events` with RAM ring buffer + wake-up watchdog, SQLite `file_sessions`/`review_seen_state`/`agent_review_changes`, Web Git worktrees (`sessions.createWorktree`), detached `pty-host` surviving daemon restarts, legacy REST cleanup, and dual-listener direct Mac loopback (`127.0.0.1:8789`).
+  - **Mobile Companion & Push (`PR 2a` `#546`, `PR 2b` `#548`):** dedicated `MobileShell.tsx` (`<= 768px`, 4 surfaces + `visualViewport` keyboard engine + stateful PTY log parser) and push-only Service Worker (`/sw.js`, zero `fetch` handler, zero-dep RFC 8291/8292 Web Push, encrypted VAPID keys, DNS-pinned SSRF-safe sender, Apple APNs canonical base64url `Topic`, `visible && focused` + `keepalive` presence suppression, and `push.test`).
+  - **Default-on `strictHomeReads` & Viewer Links (`PR 2c`):** macOS Seatbelt `policy.sandbox_strict_home_reads` enabled by default (`gh`/Keychain CLIs outside agent `bash`), Device Role Management UI (`owner`/`operator`/`viewer`), owner-only `devices.list`, time-bounded `remote_devices.expires_at` with zero-grace SSE/file-session cutoff, and single-use `#viewer=` Read-Only Viewer Invite Links (`sessionStorage` + owner self-click guard).
 
 - **`v0.13.0` features, security hardening & stabilization (PRs `#517`–`#524`):**
   - **Security hardening (`#517`):** MCP stdio OS sandboxing (blocking untrusted project `sandbox` fields, writable cache defaults, tmp/cache ownership checks), `executeBash` env scrubbing, Linux fail-closed sandbox, Cloudflare Access `sub` claim handling, and dead extensions trust hash removal.

@@ -40,6 +40,8 @@ export const daemonCapabilitiesSchema = z.object({
   hasActiveSession: z.boolean(),
   browserAvailable: z.boolean().optional(),
   multiSession: z.boolean().optional(),
+  deviceRole: z.enum(['owner', 'operator', 'viewer']).optional(),
+  deviceExpiresAt: z.string().nullable().optional(),
 })
 export type DaemonCapabilities = z.infer<typeof daemonCapabilitiesSchema>
 
@@ -48,11 +50,7 @@ const fileSessionResponseSchema = z.object({
   ttlSeconds: z.number().int().positive(),
 })
 
-const rpcOkEnvelopeSchema = z.object({
-  ok: z.literal(true),
-  data: z.unknown(),
-})
-
+const rpcOkEnvelopeSchema = z.object({ ok: z.literal(true), data: z.unknown() })
 const rpcErrorEnvelopeSchema = z.object({
   error: z.string().optional(),
   message: z.string().optional(),
@@ -65,7 +63,6 @@ export interface DaemonClientOptions {
   readonly onCfAccessExpired?: () => void
   readonly fetchImpl?: typeof fetch
 }
-
 export interface DaemonStreamHandlers {
   readonly onFrame: (frame: SseFrame) => void
   readonly onStatus?: (status: SseStatus) => void

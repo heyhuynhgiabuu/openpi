@@ -99,7 +99,7 @@ export async function openMainMultiHarness(deps: {
     artifactStore: deps.artifactStore,
     egressProxy: deps.egressProxy,
     isStrictHomeReadsEnabled: () =>
-      deps.sessionIndex.getPref(SANDBOX_STRICT_HOME_READS_PREF_KEY) === 'true',
+      readPolicyPreferences((k) => deps.sessionIndex.getPref(k)).sandboxStrictHomeReads,
     mcpOAuth: deps.mcpOAuth,
     listInactiveConversationIds: () =>
       listInactiveDurableConversationIds(deps.sessionIndex.database),
