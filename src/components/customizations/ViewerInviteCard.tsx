@@ -1,4 +1,4 @@
-import { createSignal, Show } from 'solid-js'
+import { createSignal, onCleanup, Show } from 'solid-js'
 import type { ViewerInviteResult } from '../../lib/ipc'
 
 export interface ViewerInviteCardProps {
@@ -31,6 +31,10 @@ export function ViewerInviteCard(props: ViewerInviteCardProps) {
   const [ttlMinutes, setTtlMinutes] = createSignal(1440)
   const [invite, setInvite] = createSignal<ViewerInviteResult | null>(null)
   const [copied, setCopied] = createSignal(false)
+  let copyTimer: ReturnType<typeof setTimeout> | null = null
+  onCleanup(() => {
+    if (copyTimer) clearTimeout(copyTimer)
+  })
 
   const origin = () => (typeof window !== 'undefined' ? window.location.origin : '')
   const inviteUrl = () => {
@@ -58,8 +62,12 @@ export function ViewerInviteCard(props: ViewerInviteCardProps) {
     void navigator.clipboard
       .writeText(url)
       .then(() => {
+        if (copyTimer) clearTimeout(copyTimer)
         setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
+        copyTimer = setTimeout(() => {
+          copyTimer = null
+          setCopied(false)
+        }, 1500)
       })
       .catch((err: unknown) =>
         props.onError(err instanceof Error ? err.message : 'Clipboard write failed.')

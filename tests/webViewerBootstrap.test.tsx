@@ -118,4 +118,53 @@ describe('WebBootstrap #viewer= invite flow & owner self-click safety', () => {
     expect(screen.getByText(/Read-only viewer session/i)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Leave view' })).toBeTruthy()
   })
+
+  it('clears a stale owner token on 401 without aborting connect() and boots the redeemed viewer session', async () => {
+    localStorage.setItem('coca:web:deviceToken', 'stale-revoked-owner-tok')
+    window.history.replaceState(null, '', '/#viewer=invite-after-stale-owner')
+
+    const seenUrls: string[] = []
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      seenUrls.push(url)
+      const authHeader = new Headers(init?.headers).get('authorization')
+      if (url.endsWith('/api/health')) {
+        if (authHeader === 'Bearer stale-revoked-owner-tok') {
+          return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      }
+      if (url.endsWith('/api/viewer/redeem')) {
+        return new Response(
+          JSON.stringify({
+            deviceToken: 'viewer-tok-after-stale',
+            deviceName: 'Guest',
+            role: 'viewer',
+            expiresAt: '2026-12-26T12:00:00.000Z',
+          }),
+          { status: 200 }
+        )
+      }
+      if (url.endsWith('/api/capabilities')) {
+        return new Response(
+          JSON.stringify({
+            controlEnabled: true,
+            hasActiveSession: false,
+            deviceRole: 'viewer',
+            deviceExpiresAt: '2026-12-26T12:00:00.000Z',
+          }),
+          { status: 200 }
+        )
+      }
+      return new Response(JSON.stringify({ ok: true, data: {} }), { status: 200 })
+    }) as unknown as typeof fetch
+
+    render(() => <WebBootstrap />)
+    await waitFor(() => expect(screen.getByTestId('mock-app')).toBeTruthy())
+
+    expect(localStorage.getItem('coca:web:deviceToken')).toBeNull()
+    expect(sessionStorage.getItem('coca:web:viewerToken')).toBe('viewer-tok-after-stale')
+    expect(seenUrls.some((u) => u.includes('/api/rpc/push.presence'))).toBe(false)
+    expect(screen.getByText(/Read-only viewer session/i)).toBeTruthy()
+  })
 })

@@ -110,10 +110,15 @@ export function WebBootstrap() {
     pendingViewerInvite = null
     const existingOwner = readOwnerToken()
     if (existingOwner) {
-      token = existingOwner
-      tokenSlot = 'owner'
+      // Probe with a throwaway client so a stale 401 does not fire `unpair()` and cancel `connectAttempt`.
+      const probeClient = createDaemonClient({
+        baseUrl: client.baseUrl,
+        getToken: () => existingOwner,
+      })
       try {
-        await client.health()
+        await probeClient.health()
+        token = existingOwner
+        tokenSlot = 'owner'
         if (!disposed) setViewerNotice(OWNER_SELF_CLICK_NOTICE)
         return false
       } catch (err) {
@@ -161,10 +166,10 @@ export function WebBootstrap() {
       adapter = next
       window.openpi = next.api
       registerWebUnpairHandler(() => unpair())
-      registerWebPushClient(client)
+      if (tokenSlot !== 'viewer') registerWebPushClient(client)
       await next.bootstrap()
       if (!disposed && attempt === connectAttempt && adapter === next) {
-        stopPresence = startPushPresence(client)
+        if (tokenSlot !== 'viewer') stopPresence = startPushPresence(client)
         setPhase('ready')
       }
     } catch (err) {

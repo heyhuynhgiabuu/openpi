@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CF_ACCESS_EXPIRED_MESSAGE, isCfAccessInvalidResponse } from './cfAccessResponse'
 import { DaemonRpcError } from './daemonClient'
 
 const OWNER_TOKEN_KEY = 'coca:web:deviceToken'
@@ -79,7 +80,12 @@ export function consumeViewerInviteFromHash(): string | null {
   } catch {
     // Ignore restricted history environments.
   }
-  return raw.length > 0 ? decodeURIComponent(raw) : null
+  if (raw.length === 0) return null
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }
 
 export async function redeemViewerInviteHttp(
@@ -94,6 +100,9 @@ export async function redeemViewerInviteHttp(
     body: JSON.stringify({ inviteToken }),
     redirect: 'manual',
   })
+  if (await isCfAccessInvalidResponse(response)) {
+    throw new DaemonRpcError(403, 'cf_access_invalid', CF_ACCESS_EXPIRED_MESSAGE)
+  }
   if (!response.ok) {
     if (response.status === 429) {
       throw new DaemonRpcError(429, 'rate_limited', 'Too many viewer link attempts. Wait a moment.')
