@@ -171,26 +171,37 @@ try {
     throw new Error(`Expected 501 on removed /api/events, got ${legacyRes.status}`)
   }
 
-  // Multiplexed /api/v1/events streams initial gate_update/control_update frame.
+  // Multiplexed /api/v1/events streams initial gate_update/control_update frame across chunks.
   const sseAc = new AbortController()
-  const sseRes = await fetch(`${started.endpoint}/api/v1/events`, {
-    headers: { authorization: authHeaders.authorization },
-    signal: sseAc.signal,
-  })
-  if (sseRes.status !== 200 || !sseRes.headers.get('content-type')?.includes('text/event-stream')) {
-    sseAc.abort()
-    throw new Error(`Expected 200 text/event-stream on /api/v1/events, got ${sseRes.status}`)
-  }
-  const sseReader = sseRes.body?.getReader()
-  if (sseReader) {
-    const chunk = await sseReader.read()
-    const text = new TextDecoder().decode(chunk.value)
-    if (!text.includes('event: gate_update') && !text.includes('event: control_update')) {
-      sseAc.abort()
-      throw new Error(`Expected initial SSE frame on /api/v1/events, got: ${text}`)
+  const sseTimer = setTimeout(() => sseAc.abort(new Error('SSE smoke timed out after 5s')), 5_000)
+  try {
+    const sseRes = await fetch(`${started.endpoint}/api/v1/events`, {
+      headers: { authorization: authHeaders.authorization },
+      signal: sseAc.signal,
+    })
+    if (
+      sseRes.status !== 200 ||
+      !sseRes.headers.get('content-type')?.includes('text/event-stream')
+    ) {
+      throw new Error(`Expected 200 text/event-stream on /api/v1/events, got ${sseRes.status}`)
     }
+    const sseReader = sseRes.body?.getReader()
+    if (!sseReader) throw new Error('Expected readable body on /api/v1/events')
+    const decoder = new TextDecoder()
+    let sseBuf = ''
+    while (
+      !/(?:^|\r?\n)event: (?:gate_update|control_update)\r?\n[\s\S]*?\r?\n\r?\n/.test(sseBuf)
+    ) {
+      const { value, done } = await sseReader.read()
+      if (done) {
+        throw new Error(`SSE stream closed before initial frame on /api/v1/events: ${sseBuf}`)
+      }
+      sseBuf += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    clearTimeout(sseTimer)
+    sseAc.abort()
   }
-  sseAc.abort()
 
   // On POSIX, SIGUSR2 mints a fresh pairing code without touching Node inspector (SIGUSR1).
   if (process.platform !== 'win32') {
