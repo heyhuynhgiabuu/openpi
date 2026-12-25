@@ -210,6 +210,7 @@ export function writeStaticAssetResponse(
     readonly cacheControl: string
     readonly encoding: ContentEncoding
     readonly compressible: boolean
+    readonly extraHeaders?: Readonly<Record<string, string>>
   }
 ): void {
   if (isResponseClosed(response)) return
@@ -219,6 +220,7 @@ export function writeStaticAssetResponse(
     'cache-control': params.cacheControl,
     'x-content-type-options': 'nosniff',
     'content-length': String(params.body.byteLength),
+    ...params.extraHeaders,
   }
   if (params.compressible) headers.vary = 'Accept-Encoding'
   if (params.encoding !== 'identity') headers['content-encoding'] = params.encoding

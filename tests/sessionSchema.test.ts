@@ -56,6 +56,8 @@ describe('session index schema', () => {
       'notification_events',
       'permission_rules',
       'prefs',
+      'push_subscriptions',
+      'push_vapid_keys',
       'remote_targets',
       'review_seen_state',
       'session_entries',

@@ -159,6 +159,7 @@ export async function startOpenPiDaemon(
       agentDir: hostConfig.agentDir,
       registry,
       uiEvents,
+      allowedOrigins,
       isControlEnabled: () => controlEnabled,
       log,
     })
@@ -211,6 +212,7 @@ export async function startOpenPiDaemon(
         : undefined,
       bindProviderOAuth: wired.bindProviderOAuth,
       bindMcpOAuth: wired.bindMcpOAuth,
+      extraRpcMethods: wired.pushMethods,
       webUiDir: options.webUiDir,
       log,
     })

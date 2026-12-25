@@ -207,6 +207,26 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
     );
     create index if not exists idx_agent_review_scope
       on agent_review_changes(cwd, session_key, created_at desc);
+
+    create table if not exists push_vapid_keys (
+      id integer primary key check (id = 1),
+      public_key text not null,
+      encrypted_private_key blob not null,
+      created_at integer not null
+    );
+
+    create table if not exists push_subscriptions (
+      id integer primary key autoincrement,
+      device_id integer not null,
+      endpoint text not null unique,
+      p256dh text not null,
+      auth text not null,
+      created_at integer not null,
+      last_used_at integer not null,
+      last_error text
+    );
+    create index if not exists idx_push_subscriptions_device
+      on push_subscriptions(device_id);
   `)
   await runSearchMigrations(db)
   await runArtifactMigrations(db)

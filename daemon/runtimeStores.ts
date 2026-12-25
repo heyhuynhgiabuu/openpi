@@ -31,7 +31,9 @@ import {
 import type { DaemonBindSpec } from './bind'
 import { knownProtectedDataRoots } from './hostConfig'
 import { ensureLocalAttachToken } from './localAttach'
+import { createDaemonPushWiring } from './pushWiring'
 import { isRegisteredDurableSession, isWorkspaceRegistered } from './rpc/registeredConversation'
+import type { RpcMethodSpec } from './rpc/types'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
@@ -134,6 +136,7 @@ export function createDaemonHostAndHub(params: {
   agentDir: string
   registry: GateRegistry
   uiEvents: DaemonUiEventController
+  allowedOrigins?: readonly string[]
   isControlEnabled: () => boolean
   log: (level: 'info' | 'warn' | 'error', text: string) => void
 }): {
@@ -143,6 +146,7 @@ export function createDaemonHostAndHub(params: {
   onSessionIndexChanged: () => void
   onNotificationsChanged: () => Promise<void>
   onPermissionsChanged: () => void
+  pushMethods: ReadonlyArray<[string, RpcMethodSpec]>
   bindProviderOAuth: (hooks: DaemonProviderOAuthHooks | null) => void
   bindMcpOAuth: (hooks: DaemonMcpOAuthHooks | null) => void
 } {
@@ -150,6 +154,14 @@ export function createDaemonHostAndHub(params: {
   let hostRef: DurableMainHost | null = null
   let oauthHooks: DaemonProviderOAuthHooks | null = null
   let mcpOAuthHooks: DaemonMcpOAuthHooks | null = null
+  const pushWiring = createDaemonPushWiring({
+    db: params.stores.unifiedDb.db,
+    cipher: params.cipher,
+    auth: params.stores.auth,
+    uiEvents: params.uiEvents,
+    allowedOrigins: params.allowedOrigins ?? [],
+    log: params.log,
+  })
   const capabilities = (): RemoteCapabilities => ({
     controlEnabled: params.isControlEnabled(),
     hasActiveSession: false,
@@ -186,6 +198,7 @@ export function createDaemonHostAndHub(params: {
     captureNotification: async (input) => {
       await params.stores.notificationStore.insert(input)
       await onNotificationsChanged()
+      pushWiring.notifyInbox(input)
     },
     onSessionIndexChanged,
     resolveSshTarget: (targetId) =>
@@ -212,16 +225,20 @@ export function createDaemonHostAndHub(params: {
   )
   hubRef = hub
   params.uiEvents.bindHub(hub)
-  const unsubReview = onAgentReviewChanged((cwd, sessionKey, summary) =>
+  const unsubReviewRaw = onAgentReviewChanged((cwd, sessionKey, summary) =>
     hub.broadcastAgentReviewChanged(cwd, sessionKey, summary)
   )
   return {
     durableMainHost,
     hub,
-    unsubReview,
+    unsubReview: () => {
+      unsubReviewRaw()
+      pushWiring.close()
+    },
     onSessionIndexChanged,
     onNotificationsChanged,
     onPermissionsChanged,
+    pushMethods: pushWiring.methods,
     bindProviderOAuth: (hooks) => {
       oauthHooks = hooks
     },

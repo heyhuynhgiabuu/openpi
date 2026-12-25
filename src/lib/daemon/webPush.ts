@@ -1,0 +1,169 @@
+import { z } from 'zod'
+import type { DaemonClient } from './daemonClient'
+
+export const pushStatusSchema = z.object({
+  supported: z.boolean(),
+  subscribed: z.boolean(),
+  vapidPublicKey: z.string().nullable(),
+  subscriptionCount: z.number().int().nonnegative(),
+})
+
+export type WebPushStatus = z.infer<typeof pushStatusSchema>
+
+const PRESENCE_HEARTBEAT_MS = 45_000
+
+let activeClient: DaemonClient | null = null
+
+export function registerWebPushClient(client: DaemonClient | null): void {
+  activeClient = client
+}
+
+export function getActiveWebPushClient(): DaemonClient | null {
+  return activeClient
+}
+
+export function isBrowserPushSupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  )
+}
+
+export function isIosSafariNotStandalone(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent ?? ''
+  const isIos = /iPad|iPhone|iPod/.test(ua)
+  if (!isIos) return false
+  const standaloneMedia = window.matchMedia?.('(display-mode: standalone)').matches === true
+  // SAFETY: Safari on iOS exposes non-standard `navigator.standalone` boolean in PWA mode.
+  const navStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return !standaloneMedia && !navStandalone
+}
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+  const padded = base64Url + '='.repeat((4 - (base64Url.length % 4)) % 4)
+  const base64 = padded.replace(/-/g, '+').replace(/_/g, '/')
+  const raw = atob(base64)
+  const buffer = new ArrayBuffer(raw.length)
+  const out = new Uint8Array(buffer)
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i)
+  return out
+}
+
+export async function getWebPushStatus(client: DaemonClient): Promise<WebPushStatus> {
+  return client.rpc('push.status', {}, pushStatusSchema)
+}
+
+/**
+ * Requests notification permission (must be called from a user gesture), registers
+ * `/sw.js`, subscribes PushManager with the daemon's VAPID public key, and saves the
+ * subscription via `push.subscribe`.
+ */
+export async function enableWebPush(client: DaemonClient): Promise<WebPushStatus> {
+  if (!isBrowserPushSupported()) {
+    throw new Error('Web Push is not supported in this browser.')
+  }
+  const permission =
+    Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+  if (permission !== 'granted') {
+    throw new Error('Notification permission was not granted.')
+  }
+  const status = await getWebPushStatus(client)
+  if (!status.supported || !status.vapidPublicKey) {
+    throw new Error('Push notifications are unavailable on this daemon.')
+  }
+  const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  const ready = await navigator.serviceWorker.ready
+  const activeReg = ready ?? registration
+  let subscription = await activeReg.pushManager.getSubscription()
+  if (!subscription) {
+    subscription = await activeReg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: base64UrlToUint8Array(status.vapidPublicKey),
+    })
+  }
+  const json = subscription.toJSON()
+  const p256dh = json.keys?.p256dh
+  const auth = json.keys?.auth
+  if (!json.endpoint || !p256dh || !auth) {
+    throw new Error('Browser returned an incomplete push subscription.')
+  }
+  await client.rpc('push.subscribe', {
+    endpoint: json.endpoint,
+    keys: { p256dh, auth },
+  })
+  return getWebPushStatus(client)
+}
+
+/**
+ * Unsubscribes the current browser push subscription from both the daemon and PushManager.
+ * Safe to call before clearing the device token on unpair.
+ */
+export async function disableWebPush(client: DaemonClient): Promise<void> {
+  let subscription: PushSubscription | null = null
+  if (isBrowserPushSupported()) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/')
+      subscription = (await reg?.pushManager.getSubscription()) ?? null
+    } catch {
+      subscription = null
+    }
+  }
+  const endpoint = subscription?.endpoint
+  await client.rpc('push.unsubscribe', endpoint ? { endpoint } : {})
+  if (subscription) {
+    await subscription.unsubscribe().catch(() => undefined)
+  }
+}
+
+function makeClientId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `tab-${crypto.randomUUID()}`
+  }
+  return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Reports tab visibility/focus to `push.presence` on lifecycle events and a 45s heartbeat
+ * while visible so the daemon suppresses redundant lock-screen pushes while the user is active.
+ */
+export function startPushPresence(client: DaemonClient): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => undefined
+  const clientId = makeClientId()
+  let stopped = false
+
+  const send = (visible: boolean, focused: boolean): void => {
+    if (stopped) return
+    void client.rpc('push.presence', { clientId, visible, focused }).catch(() => undefined)
+  }
+  const syncNow = (): void => {
+    send(document.visibilityState === 'visible', document.hasFocus())
+  }
+  const onPageHide = (): void => {
+    send(false, false)
+  }
+
+  syncNow()
+  document.addEventListener('visibilitychange', syncNow)
+  window.addEventListener('focus', syncNow)
+  window.addEventListener('blur', syncNow)
+  window.addEventListener('pagehide', onPageHide)
+  const timer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') syncNow()
+  }, PRESENCE_HEARTBEAT_MS)
+
+  return () => {
+    stopped = true
+    window.clearInterval(timer)
+    document.removeEventListener('visibilitychange', syncNow)
+    window.removeEventListener('focus', syncNow)
+    window.removeEventListener('blur', syncNow)
+    window.removeEventListener('pagehide', onPageHide)
+    void client
+      .rpc('push.presence', { clientId, visible: false, focused: false })
+      .catch(() => undefined)
+  }
+}

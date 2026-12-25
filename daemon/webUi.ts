@@ -18,6 +18,7 @@ export interface WebUiAsset {
   readonly contentType: string
   readonly immutable: boolean
   readonly compressible: boolean
+  readonly extraHeaders?: Readonly<Record<string, string>>
 }
 
 export interface WebUiManifest {
@@ -59,6 +60,7 @@ const TOP_LEVEL_FILES: ReadonlyArray<{
   file: string
   contentType: string
   compressible: boolean
+  extraHeaders?: Readonly<Record<string, string>>
 }> = [
   { route: '/favicon.ico', file: 'favicon.ico', contentType: 'image/x-icon', compressible: false },
   {
@@ -81,27 +83,25 @@ const TOP_LEVEL_FILES: ReadonlyArray<{
     contentType: 'application/manifest+json; charset=utf-8',
     compressible: true,
   },
+  {
+    route: '/sw.js',
+    file: 'sw.js',
+    contentType: 'application/javascript; charset=utf-8',
+    compressible: true,
+    extraHeaders: { 'service-worker-allowed': '/' },
+  },
 ]
 
 export const WEB_UI_CSP =
   "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; " +
-  "connect-src 'self'; frame-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
-  "form-action 'none'; object-src 'none'"
+  "connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; " +
+  "frame-ancestors 'none'; form-action 'none'; object-src 'none'"
 
-function isRegularNonSymlink(filePath: string): boolean {
+function isPathKind(target: string, kind: 'file' | 'dir'): boolean {
   try {
-    const stat = fs.lstatSync(filePath)
-    return stat.isFile() && !stat.isSymbolicLink()
-  } catch {
-    return false
-  }
-}
-
-function isDirNonSymlink(dirPath: string): boolean {
-  try {
-    const stat = fs.lstatSync(dirPath)
-    return stat.isDirectory() && !stat.isSymbolicLink()
+    const stat = fs.lstatSync(target)
+    return !stat.isSymbolicLink() && (kind === 'file' ? stat.isFile() : stat.isDirectory())
   } catch {
     return false
   }
@@ -158,9 +158,9 @@ export function buildWebUiManifest(
   options: WebUiManifestOptions = {}
 ): WebUiManifest | null {
   const rootDir = path.resolve(webUiDir)
-  if (!isDirNonSymlink(rootDir)) return null
+  if (!isPathKind(rootDir, 'dir')) return null
   const indexPath = path.join(rootDir, 'index.html')
-  if (!isRegularNonSymlink(indexPath)) return null
+  if (!isPathKind(indexPath, 'file')) return null
 
   const assets = new Map<string, WebUiAsset>()
   const indexAsset: WebUiAsset = {
@@ -174,25 +174,26 @@ export function buildWebUiManifest(
 
   for (const entry of TOP_LEVEL_FILES) {
     const filePath = path.join(rootDir, entry.file)
-    if (isRegularNonSymlink(filePath)) {
+    if (isPathKind(filePath, 'file')) {
       assets.set(entry.route, {
         filePath,
         contentType: entry.contentType,
         immutable: false,
         compressible: entry.compressible,
+        extraHeaders: entry.extraHeaders,
       })
     }
   }
 
   const assetsDir = path.join(rootDir, 'assets')
-  if (isDirNonSymlink(assetsDir)) {
+  if (isPathKind(assetsDir, 'dir')) {
     for (const name of fs.readdirSync(assetsDir)) {
       if (!ASSET_NAME_RE.test(name) || name === '.' || name === '..') continue
       const ext = path.extname(name).toLowerCase()
       const spec = ASSET_SPECS[ext]
       if (!spec) continue
       const filePath = path.join(assetsDir, name)
-      if (!isRegularNonSymlink(filePath)) continue
+      if (!isPathKind(filePath, 'file')) continue
       assets.set(`/assets/${name}`, {
         filePath,
         contentType: spec.contentType,
@@ -286,6 +287,7 @@ export async function serveWebUiRequest(
     cacheControl: asset.immutable ? 'public, max-age=31536000, immutable' : 'no-store',
     encoding: encoded.encoding,
     compressible: asset.compressible,
+    extraHeaders: asset.extraHeaders,
   })
   return true
 }

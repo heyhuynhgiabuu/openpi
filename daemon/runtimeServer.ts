@@ -38,6 +38,7 @@ import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
 import { buildRemoteTargetRpcMethods } from './rpc/remoteTargetMethods'
 import { createDaemonSideQuestionController } from './rpc/sideQuestionMethods'
+import type { RpcMethodSpec } from './rpc/types'
 import { createInteractiveDaemonHandles, type InteractiveDaemonHandles } from './runtimeInteractive'
 import type { DaemonMcpOAuthHooks, DaemonProviderOAuthHooks } from './runtimeStores'
 import type { DaemonUiEventController } from './runtimeUiEvents'
@@ -79,6 +80,7 @@ export interface StartDaemonHttpOptions {
   readonly onDeviceRevoked?: (deviceId: number) => void
   readonly bindProviderOAuth?: (hooks: DaemonProviderOAuthHooks | null) => void
   readonly bindMcpOAuth?: (hooks: DaemonMcpOAuthHooks | null) => void
+  readonly extraRpcMethods?: ReadonlyArray<[string, RpcMethodSpec]>
   readonly webUiDir?: string
   readonly log: (level: 'info' | 'warn' | 'error', text: string) => void
 }
@@ -178,9 +180,7 @@ export async function startDaemonHttpServer(
     closeAll: () => {
       options.bindProviderOAuth?.(null)
       options.bindMcpOAuth?.(null)
-      sideQuestion.close()
-      providerOAuth.close()
-      mcpOAuth.close()
+      for (const ctrl of [sideQuestion, providerOAuth, mcpOAuth]) ctrl.close()
       previewStore.clear()
       interactive.closeAll()
     },
@@ -244,6 +244,7 @@ export async function startDaemonHttpServer(
         ...searchMethods,
         ...artifactMethods,
         ...remoteTargetMethods,
+        ...(options.extraRpcMethods ?? []),
       ],
       log: options.log,
     }
