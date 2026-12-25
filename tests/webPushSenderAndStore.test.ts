@@ -191,8 +191,9 @@ describe('PushStore encryption, caps, and device-role join', () => {
       // Fresh PushStore instance decrypts SQLite Uint8Array BLOB cleanly.
       const store2 = new PushStore(db, cipher)
       const loadedKeys = await store2.getOrCreateVapidKeys()
-      expect(loadedKeys?.publicKey).toBe(firstKeys?.publicKey)
-      expect(loadedKeys?.privateKeyDer.equals(firstKeys!.privateKeyDer)).toBe(true)
+      if (!firstKeys) throw new Error('Expected VAPID keys')
+      expect(loadedKeys?.publicKey).toBe(firstKeys.publicKey)
+      expect(loadedKeys?.privateKeyDer.equals(firstKeys.privateKeyDer)).toBe(true)
 
       // Unavailable cipher fails closed.
       const lockedCipher: CredentialCipher = {

@@ -44,6 +44,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
     if (!client) return
     let cancelled = false
     setPushError(null)
+    setPushTestNote(null)
     void getWebPushStatus(client)
       .then((status) => {
         if (!cancelled) setPushStatus(status)

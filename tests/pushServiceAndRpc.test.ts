@@ -1,6 +1,4 @@
 import crypto from 'node:crypto'
-import fs from 'node:fs'
-import path from 'node:path'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it, vi } from 'vitest'
 import { PushService } from '../daemon/pushService'
@@ -14,7 +12,6 @@ import type { WebPushSendParams, WebPushSendResult } from '../server/remote/webP
 import { createAesGcmCredentialCipher } from '../daemon/credentialCipher'
 import { runMigrations } from '../server/session/sessionMigration'
 import { PREAPPLY_REVIEW_MARKER } from '../src/lib/extensionUiTypes'
-import { sendRaw, setupRpcTestServer } from './daemonRpcHarness'
 
 function makeValidSubKeys() {
   const ecdh = crypto.createECDH('prime256v1')
@@ -186,6 +183,45 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
     }
   })
 
+  it('catches and logs store rejections inside delayed gate/inbox timers without crashing', async () => {
+    vi.useFakeTimers()
+    const logs: string[] = []
+    const failingStore = {
+      listDeliverableSubscriptions: vi.fn(async () => {
+        throw new Error('SQLITE_FULL: disk full')
+      }),
+    } as unknown as PushStore
+    const service = new PushService({
+      store: failingStore,
+      vapidSubject: 'https://coca.hbuu.tech',
+      isGatePending: () => true,
+      delayMs: 1_000,
+      log: (_level, text) => logs.push(text),
+    })
+    try {
+      service.scheduleGatePush({ id: 'g-err', method: 'confirm', title: 't', message: 'm' })
+      service.scheduleInboxPush({
+        conversationId: 1,
+        sessionPath: 'durable://1',
+        kind: 'finished',
+        title: 't',
+        reason: null,
+        snippet: 's',
+        createdAt: '2026-12-25T00:00:00Z',
+      })
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(
+        logs.some((l) => l.includes('failed to dispatch gate alert') && l.includes('SQLITE_FULL'))
+      ).toBe(true)
+      expect(
+        logs.some((l) => l.includes('failed to dispatch inbox alert') && l.includes('SQLITE_FULL'))
+      ).toBe(true)
+    } finally {
+      service.close()
+      vi.useRealTimers()
+    }
+  })
+
   it('prunes subscriptions on device revoke and role downgrade to viewer via pushWiring', async () => {
     const db = await openNodeSqliteDatabase(':memory:')
     try {
@@ -238,29 +274,6 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
       wiring.close()
     } finally {
       await db.close()
-    }
-  })
-})
-
-describe('/sw.js push-only static serving & CSP contract', () => {
-  it('serves /sw.js with no-store, Service-Worker-Allowed, worker-src self, and zero fetch handler', async () => {
-    const swSource = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
-    expect(swSource).toContain("addEventListener('push'")
-    expect(swSource).toContain("addEventListener('notificationclick'")
-    expect(swSource).not.toMatch(/addEventListener\(\s*['"]fetch['"]/)
-
-    const ctx = await setupRpcTestServer({ withWebUi: true })
-    try {
-      const res = await sendRaw(ctx.server.port, 'GET', '/sw.js', {
-        host: `127.0.0.1:${ctx.server.port}`,
-      })
-      expect(res.status).toBe(200)
-      expect(res.headers['content-type']).toBe('application/javascript; charset=utf-8')
-      expect(res.headers['cache-control']).toBe('no-store')
-      expect(res.headers['service-worker-allowed']).toBe('/')
-      expect(res.headers['content-security-policy']).toContain("worker-src 'self'")
-    } finally {
-      await ctx.cleanup()
     }
   })
 })

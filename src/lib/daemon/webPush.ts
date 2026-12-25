@@ -63,7 +63,19 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
 }
 
 export async function getWebPushStatus(client: DaemonClient): Promise<WebPushStatus> {
-  return client.rpc('push.status', {}, pushStatusSchema)
+  const status = await client.rpc('push.status', {}, pushStatusSchema)
+  if (!status.subscribed || !isBrowserPushSupported()) return status
+  if (Notification.permission !== 'granted') {
+    return { ...status, subscribed: false }
+  }
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/')
+    const sub = await reg?.pushManager.getSubscription()
+    if (!sub) return { ...status, subscribed: false }
+  } catch {
+    return { ...status, subscribed: false }
+  }
+  return status
 }
 
 export async function sendTestWebPush(client: DaemonClient): Promise<WebPushTestResult> {
@@ -157,7 +169,7 @@ function makeClientId(): string {
 }
 
 /**
- * Reports tab visibility/focus to `push.presence` on lifecycle events and a 45s heartbeat
+ * Reports tab visibility/focus to `push.presence` on lifecycle events and a 20s heartbeat
  * while visible so the daemon suppresses redundant lock-screen pushes while the user is active.
  */
 export function startPushPresence(client: DaemonClient): () => void {
@@ -178,7 +190,9 @@ export function startPushPresence(client: DaemonClient): () => void {
     send(visible, visible && document.hasFocus() && activeRecently)
   }
   const onActivity = (): void => {
+    const wasIdle = Date.now() - lastActivityAt >= IDLE_SUPPRESS_MS
     lastActivityAt = Date.now()
+    if (wasIdle) syncNow()
   }
   const onFocus = (): void => {
     lastActivityAt = Date.now()

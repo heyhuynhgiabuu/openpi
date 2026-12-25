@@ -149,6 +149,11 @@ export class PushService {
         topic: encodePushTopic('coca:gate'),
         ttlSeconds: 300,
         urgency: 'high',
+      }).catch((err: unknown) => {
+        this.log?.(
+          'warn',
+          `[push] failed to dispatch gate alert: ${err instanceof Error ? err.message : String(err)}`
+        )
       })
     }, this.delayMs)
     timer.unref?.()
@@ -176,6 +181,11 @@ export class PushService {
         topic: encodePushTopic('coca:inbox'),
         ttlSeconds: 3600,
         urgency: 'normal',
+      }).catch((err: unknown) => {
+        this.log?.(
+          'warn',
+          `[push] failed to dispatch inbox alert: ${err instanceof Error ? err.message : String(err)}`
+        )
       })
     }, this.delayMs)
     timer.unref?.()

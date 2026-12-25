@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { describe, expect, it } from 'vitest'
 import { createAesGcmCredentialCipher } from '../daemon/credentialCipher'
@@ -10,7 +12,7 @@ import { RemoteAuth } from '../server/remote/auth'
 import { RemoteDeviceStore } from '../server/remote/devices'
 import { startRemoteServer } from '../server/remote/server'
 import { runMigrations } from '../server/session/sessionMigration'
-import { sendRaw } from './daemonRpcHarness'
+import { sendRaw, setupRpcTestServer } from './daemonRpcHarness'
 
 function makeValidSubKeys() {
   const ecdh = crypto.createECDH('prime256v1')
@@ -175,6 +177,29 @@ describe('Web Push HTTP RPC role isolation & validation', () => {
       service.close()
       await server.stop()
       await db.close()
+    }
+  })
+})
+
+describe('/sw.js push-only static serving & CSP contract', () => {
+  it('serves /sw.js with no-store, Service-Worker-Allowed, worker-src self, and zero fetch handler', async () => {
+    const swSource = fs.readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
+    expect(swSource).toContain("addEventListener('push'")
+    expect(swSource).toContain("addEventListener('notificationclick'")
+    expect(swSource).not.toMatch(/addEventListener\(\s*['"]fetch['"]/)
+
+    const ctx = await setupRpcTestServer({ withWebUi: true })
+    try {
+      const res = await sendRaw(ctx.server.port, 'GET', '/sw.js', {
+        host: `127.0.0.1:${ctx.server.port}`,
+      })
+      expect(res.status).toBe(200)
+      expect(res.headers['content-type']).toBe('application/javascript; charset=utf-8')
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(res.headers['service-worker-allowed']).toBe('/')
+      expect(res.headers['content-security-policy']).toContain("worker-src 'self'")
+    } finally {
+      await ctx.cleanup()
     }
   })
 })
