@@ -14,6 +14,7 @@ import { FileSessionStore } from './fileSession'
 import { resolveHeadlessHostConfig } from './hostConfig'
 import { loadHeadlessCredentialCipher } from './keyFile'
 import { removeLocalAttachTokenFile } from './localAttach'
+import { resolveReservedSocketPaths } from './localListeners'
 import { acquireDaemonLock } from './lock'
 import { startDaemonControlIfSupported } from './runtimeControl'
 import type { InteractiveDaemonHandles } from './runtimeInteractive'
@@ -166,9 +167,18 @@ export async function startOpenPiDaemon(
     unsubReview = wired.unsubReview
     const { onSessionIndexChanged, onNotificationsChanged, onPermissionsChanged } = wired
     const hostRef = durableMainHost
+    const reserved = resolveReservedSocketPaths(hostConfig.dataDir, {
+      env,
+      platform,
+      includeControl: options.controlSocket !== false,
+    })
     const startedHttp = await startDaemonHttpServer({
       hostConfig,
+      platform,
       bind,
+      localPort: options.localPort,
+      localSocketPath: options.localSocketPath,
+      ...reserved,
       allowedOrigins,
       trustProxy: options.trustProxy === true,
       cipherSource: loadedCipher.source,
@@ -185,7 +195,6 @@ export async function startOpenPiDaemon(
       deviceStore,
       localAttachDeviceId: localAttach?.deviceId,
       cfAccess,
-      registry,
       uiEvents,
       hub,
       fileSessions,
@@ -228,6 +237,8 @@ export async function startOpenPiDaemon(
       platform,
       bind,
       port: server.port,
+      localPort: startedHttp.localPort,
+      localSocketPath: startedHttp.localSocketPath,
       uiMode,
       deps: {
         getState: () => daemonState,
@@ -255,6 +266,8 @@ export async function startOpenPiDaemon(
     lock.update({
       state: 'running',
       controlSocketPath: controlSocket?.socketPath,
+      localPort: startedHttp.localPort,
+      localSocketPath: startedHttp.localSocketPath,
       ...(bind.kind === 'tcp'
         ? { host: bind.host, port: server.port }
         : { socketPath: bind.socketPath }),
@@ -264,6 +277,8 @@ export async function startOpenPiDaemon(
       bind,
       port: server.port,
       socketPath: server.socketPath,
+      localPort: startedHttp.localPort,
+      localSocketPath: startedHttp.localSocketPath,
       controlSocketPath: controlSocket?.socketPath,
       cipherSource: loadedCipher.source,
       auth,

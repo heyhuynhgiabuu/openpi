@@ -9,8 +9,15 @@ import {
 import { withFileMutex } from '../../daemon/lockGuard'
 import type { RemoteServerOptions, RunningRemoteServer } from './server'
 
+export interface ListenerOriginOptions {
+  readonly trustProxy: boolean
+  readonly allowedOrigins: readonly string[]
+  readonly isUnixSocket: boolean
+}
+
 export interface BoundServerState {
   expectedHosts: ReadonlySet<string> | null
+  listener?: ListenerOriginOptions
 }
 
 export const DEFAULT_REMOTE_PORT = 8787

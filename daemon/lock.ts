@@ -27,6 +27,8 @@ export const daemonLockInfoSchema = z.object({
   host: z.string().optional(),
   port: z.number().int().nonnegative().optional(),
   socketPath: z.string().optional(),
+  localPort: z.number().int().nonnegative().optional(),
+  localSocketPath: z.string().optional(),
   state: z.enum(['starting', 'running', 'stopping']).optional(),
   controlSocketPath: z.string().optional(),
 })
@@ -38,6 +40,8 @@ export interface DaemonLockMeta {
   readonly host?: string
   readonly port?: number
   readonly socketPath?: string
+  readonly localPort?: number
+  readonly localSocketPath?: string
   readonly state?: 'starting' | 'running' | 'stopping'
   readonly controlSocketPath?: string
 }
@@ -46,6 +50,8 @@ export interface DaemonLockPatch {
   readonly host?: string
   readonly port?: number
   readonly socketPath?: string
+  readonly localPort?: number
+  readonly localSocketPath?: string
   readonly state?: 'starting' | 'running' | 'stopping'
   readonly controlSocketPath?: string
 }
@@ -148,6 +154,8 @@ export function acquireDaemonLock(
   if (meta.host !== undefined) current.host = meta.host
   if (meta.port !== undefined) current.port = meta.port
   if (meta.socketPath !== undefined) current.socketPath = meta.socketPath
+  if (meta.localPort !== undefined) current.localPort = meta.localPort
+  if (meta.localSocketPath !== undefined) current.localSocketPath = meta.localSocketPath
   if (meta.state !== undefined) current.state = meta.state
   if (meta.controlSocketPath !== undefined) current.controlSocketPath = meta.controlSocketPath
 
@@ -200,6 +208,8 @@ export function acquireDaemonLock(
       if (patch.host !== undefined) next.host = patch.host
       if (patch.port !== undefined) next.port = patch.port
       if (patch.socketPath !== undefined) next.socketPath = patch.socketPath
+      if (patch.localPort !== undefined) next.localPort = patch.localPort
+      if (patch.localSocketPath !== undefined) next.localSocketPath = patch.localSocketPath
       if (patch.state !== undefined) next.state = patch.state
       if (patch.controlSocketPath !== undefined) next.controlSocketPath = patch.controlSocketPath
       writeFileAtomicPrivate(lockPath, encodeLockInfo(next))

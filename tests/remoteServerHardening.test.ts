@@ -77,7 +77,15 @@ beforeEach(async () => {
     auth,
     handlers: {
       health: async () => ({ ok: true }),
-      'conversation-prompt': async (ctx) => ({ ok: true, id: ctx.params.id }),
+    },
+    rpc: {
+      isControlEnabled: () => true,
+      getMethodMeta: (method) =>
+        method === 'test.ping' ? { access: 'mutate', maxBodyBytes: 64 * 1024 } : null,
+      dispatch: async (method) =>
+        method === 'test.ping'
+          ? { status: 200, body: { ok: true, data: { ok: true } } }
+          : { status: 501, body: { error: 'not_in_allowlist' } },
     },
     port: 0,
     host: '127.0.0.1',
@@ -104,7 +112,7 @@ describe('remote/server hardening (Slice 1B)', () => {
   it('returns 401 with connection: close BEFORE parsing oversized unauthenticated POST bodies', async () => {
     const big = JSON.stringify({ blob: 'x'.repeat(90 * 1024) })
     const res = await rawPost(
-      `${base}/api/conversations/7/prompt`,
+      `${base}/api/rpc/test.ping`,
       { 'content-type': 'application/json', origin: 'https://evil.example' },
       big
     )
@@ -115,44 +123,43 @@ describe('remote/server hardening (Slice 1B)', () => {
 
   it('accepts configured HTTPS allowedOrigin and trustProxy proto, rejects spoofed Origin with close', async () => {
     const token = await pairDevice('https://openpi.example')
-    const ok = await fetch(`${base}/api/conversations/7/prompt`, {
+    const ok = await fetch(`${base}/api/rpc/test.ping`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         origin: 'https://openpi.example',
         authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ text: 'hi', requestId: 'r1' }),
+      body: JSON.stringify({}),
     })
     expect(ok.status).toBe(200)
 
     const bad = await rawPost(
-      `${base}/api/conversations/7/prompt`,
+      `${base}/api/rpc/test.ping`,
       {
         'content-type': 'application/json',
         origin: 'https://evil.example',
         authorization: `Bearer ${token}`,
       },
-      JSON.stringify({ text: 'hi', requestId: 'r2' })
+      JSON.stringify({})
     )
     expect(bad.status).toBe(403)
     expect(bad.connection).toBe('close')
   })
 
-  it('isolates pinned /api/conversations/:id/events streams from global session events and checks authz before 200', async () => {
+  it('isolates pinned /api/v1/events?conv=7&scope=conv streams and checks authz before 200', async () => {
     const token = await pairDevice()
-    const badId = await fetch(`${base}/api/conversations/abc/events`, {
+    const badId = await fetch(`${base}/api/v1/events?conv=abc&scope=conv`, {
       headers: { authorization: `Bearer ${token}` },
     })
     expect(badId.status).toBe(400)
-
-    const unauthConv = await fetch(`${base}/api/conversations/99/events`, {
+    const unauthConv = await fetch(`${base}/api/v1/events?conv=99&scope=conv`, {
       headers: { authorization: `Bearer ${token}` },
     })
     expect(unauthConv.status).toBe(404)
 
     const ac = new AbortController()
-    const streamRes = await fetch(`${base}/api/conversations/7/events`, {
+    const streamRes = await fetch(`${base}/api/v1/events?conv=7&scope=conv`, {
       headers: { authorization: `Bearer ${token}` },
       signal: ac.signal,
     })

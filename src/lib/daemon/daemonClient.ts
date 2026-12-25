@@ -84,11 +84,10 @@ export interface DaemonClient extends DaemonTicketMethods {
   openEventsStream(
     options: DaemonStreamHandlers & {
       readonly conversationId?: number | null
+      readonly scope?: 'all' | 'conv'
       readonly getLastEventId?: () => string | null
     }
   ): () => void
-  openGlobalEvents(handlers: DaemonStreamHandlers): () => void
-  openConversationEvents(conversationId: number, handlers: DaemonStreamHandlers): () => void
   openFileSession(): Promise<number>
   closeFileSession(): Promise<void>
 }
@@ -245,24 +244,23 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     ...ticketMethods,
 
     openEventsStream(streamOpts): () => void {
+      const isConvOnly = streamOpts.scope === 'conv'
       const buildUrl = () => {
         const params = new URLSearchParams()
         if (streamOpts.conversationId != null) params.set('conv', String(streamOpts.conversationId))
-        const cursor = streamOpts.getLastEventId?.()
-        if (cursor) params.set('cursor', cursor)
+        if (isConvOnly) params.set('scope', 'conv')
+        else {
+          const cursor = streamOpts.getLastEventId?.()
+          if (cursor) params.set('cursor', cursor)
+        }
         const qs = params.toString()
         return qs ? `${baseUrl}/api/v1/events?${qs}` : `${baseUrl}/api/v1/events`
       }
       return openStream(buildUrl(), streamOpts, {
         getUrl: buildUrl,
-        getLastEventId: streamOpts.getLastEventId,
+        getLastEventId: isConvOnly ? undefined : streamOpts.getLastEventId,
       })
     },
-
-    openGlobalEvents: (handlers) => openStream(`${baseUrl}/api/events`, handlers),
-
-    openConversationEvents: (conversationId, handlers) =>
-      openStream(`${baseUrl}/api/conversations/${conversationId}/events`, handlers),
 
     async openFileSession(): Promise<number> {
       const response = await fetchFn(`${baseUrl}/api/files/session`, {

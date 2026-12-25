@@ -94,7 +94,14 @@ export interface RunningRemoteServer {
 }
 
 export function startRemoteServer(options: RemoteServerOptions): Promise<RunningRemoteServer> {
-  const state: BoundServerState = { expectedHosts: null }
+  const state: BoundServerState = {
+    expectedHosts: null,
+    listener: {
+      trustProxy: options.trustProxy === true,
+      allowedOrigins: options.allowedOrigins ?? [],
+      isUnixSocket: Boolean(options.socketPath),
+    },
+  }
   const server = createServer((request, response) => {
     void handleRequest(options, state, request, response)
   })
@@ -222,14 +229,9 @@ async function handleRequest(
       liveRole = refreshed
     }
 
-    if (
-      match.route.handler === 'events' ||
-      match.route.handler === 'events-v1' ||
-      match.route.handler === 'conversation-events'
-    ) {
+    if (match.route.handler === 'events-v1') {
       await handleEventsRoute({
         handler: match.route.handler,
-        convIdParam: match.params.id,
         deviceId: device.id,
         isDeviceActive: (id) => options.auth.isDeviceActive(id),
         hub: options.hub,

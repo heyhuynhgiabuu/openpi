@@ -132,11 +132,17 @@ export class PtyWsServer {
       rejectUpgrade(socket, 400, 'Bad Request')
       return
     }
-    const originOpts = {
-      trustProxy: this.deps.trustProxy,
-      allowedOrigins: this.deps.allowedOrigins,
-      socketPath: this.deps.socketPath,
-    }
+    const originOpts = state.listener
+      ? {
+          trustProxy: state.listener.trustProxy,
+          allowedOrigins: state.listener.allowedOrigins,
+          socketPath: state.listener.isUnixSocket ? '<unix>' : undefined,
+        }
+      : {
+          trustProxy: this.deps.trustProxy,
+          allowedOrigins: this.deps.allowedOrigins,
+          socketPath: this.deps.socketPath,
+        }
     if (checkServerHost(originOpts, request, state) !== null) {
       rejectUpgrade(socket, 403, 'Forbidden')
       return

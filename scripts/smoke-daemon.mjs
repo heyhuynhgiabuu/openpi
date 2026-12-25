@@ -139,9 +139,13 @@ try {
     'content-type': 'application/json',
     origin: started.endpoint,
   }
-  for (const route of ['/api/workspaces', '/api/models']) {
-    const r = await fetch(`${started.endpoint}${route}`, { headers: authHeaders })
-    if (r.status !== 200) throw new Error(`Expected 200 on ${route}, got ${r.status}`)
+  for (const method of ['workspaces.list', 'models.list']) {
+    const r = await fetch(`${started.endpoint}/api/rpc/${method}`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    })
+    if (r.status !== 200) throw new Error(`Expected 200 on /api/rpc/${method}, got ${r.status}`)
   }
   const infoRes = await fetch(`${started.endpoint}/api/rpc/app.info`, {
     method: 'POST',
@@ -152,7 +156,7 @@ try {
   if (infoRes.status !== 200 || infoJson.ok !== true) {
     throw new Error(`Expected 200 ok:true on /api/rpc/app.info, got ${infoRes.status}`)
   }
-  const denyCreate = await fetch(`${started.endpoint}/api/conversations`, {
+  const denyCreate = await fetch(`${started.endpoint}/api/rpc/sessions.create`, {
     method: 'POST',
     headers: authHeaders,
     body: JSON.stringify({ cwd: os.tmpdir() }),
@@ -160,6 +164,33 @@ try {
   if (denyCreate.status !== 403) {
     throw new Error(`Expected 403 for unregistered cwd, got ${denyCreate.status}`)
   }
+
+  // Legacy REST routes are removed and return 501.
+  const legacyRes = await fetch(`${started.endpoint}/api/events`, { headers: authHeaders })
+  if (legacyRes.status !== 501) {
+    throw new Error(`Expected 501 on removed /api/events, got ${legacyRes.status}`)
+  }
+
+  // Multiplexed /api/v1/events streams initial gate_update/control_update frame.
+  const sseAc = new AbortController()
+  const sseRes = await fetch(`${started.endpoint}/api/v1/events`, {
+    headers: { authorization: authHeaders.authorization },
+    signal: sseAc.signal,
+  })
+  if (sseRes.status !== 200 || !sseRes.headers.get('content-type')?.includes('text/event-stream')) {
+    sseAc.abort()
+    throw new Error(`Expected 200 text/event-stream on /api/v1/events, got ${sseRes.status}`)
+  }
+  const sseReader = sseRes.body?.getReader()
+  if (sseReader) {
+    const chunk = await sseReader.read()
+    const text = new TextDecoder().decode(chunk.value)
+    if (!text.includes('event: gate_update') && !text.includes('event: control_update')) {
+      sseAc.abort()
+      throw new Error(`Expected initial SSE frame on /api/v1/events, got: ${text}`)
+    }
+  }
+  sseAc.abort()
 
   // On POSIX, SIGUSR2 mints a fresh pairing code without touching Node inspector (SIGUSR1).
   if (process.platform !== 'win32') {
@@ -193,10 +224,10 @@ try {
   }
 
   // Auth-before-body: unauthenticated oversized POST must return 401, not 413/500.
-  const res = await fetch(`${started.endpoint}/api/conversations/1/prompt`, {
+  const res = await fetch(`${started.endpoint}/api/rpc/sessions.prompt`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: started.endpoint },
-    body: JSON.stringify({ text: 'x'.repeat(80 * 1024), requestId: 'smoke-1' }),
+    body: JSON.stringify({ conversationId: 1, text: 'x'.repeat(80 * 1024), requestId: 'smoke-1' }),
   })
   if (res.status !== 401) {
     throw new Error(`Expected 401 for unauthenticated POST, got ${res.status}`)

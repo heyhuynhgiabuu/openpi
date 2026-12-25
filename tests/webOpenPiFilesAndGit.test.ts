@@ -111,11 +111,6 @@ function makeClient() {
       onGlobal = onFrame
       return vi.fn()
     }),
-    openGlobalEvents: vi.fn(({ onFrame }) => {
-      onGlobal = onFrame
-      return vi.fn()
-    }),
-    openConversationEvents: vi.fn(() => vi.fn()),
     openFileSession,
     closeFileSession,
     ...STUB_DAEMON_TICKET_METHODS,

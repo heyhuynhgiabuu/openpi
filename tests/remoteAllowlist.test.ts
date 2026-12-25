@@ -1,52 +1,69 @@
 import { describe, expect, it } from 'vitest'
 import { matchRemoteRoute, REMOTE_ROUTES } from '../server/remote/allowlist'
-import {
-  gateDecisionSchema,
-  pairRequestSchema,
-  remoteAbortRequestSchema,
-  remotePromptRequestSchema,
-} from '../server/remote/protocol'
+import { pairRequestSchema } from '../server/remote/protocol'
 
 describe('remote allowlist', () => {
   it('matches every declared route with its method', () => {
     for (const route of REMOTE_ROUTES) {
       const pattern = route.pattern
-        .replace(/:id/u, 'test')
+        .replace(/:id/u, '42')
+        .replace(/:conversationId/u, '7')
         .replace(/:file/u, 'app-123.js')
         .replace(/:method/u, 'sessions.list')
         .replace(/:token/u, '11111111-1111-4111-8111-111111111111')
+        .replace(/:ticket/u, 'abc123')
       const match = matchRemoteRoute(route.method, pattern)
       expect(match?.route.handler).toBe(route.handler)
     }
   })
 
-  it('captures path parameters', () => {
-    const match = matchRemoteRoute('GET', '/api/session/abc123')
-    expect(match?.params.id).toBe('abc123')
-
-    const approve = matchRemoteRoute('POST', '/api/gates/gate%2Fslash/approve')
-    expect(approve).toBeNull()
+  it('captures path parameters and rejects traversal/separators/control chars', () => {
+    expect(matchRemoteRoute('POST', '/api/rpc/sessions.list')?.params.method).toBe('sessions.list')
+    expect(matchRemoteRoute('POST', '/api/rpc/a%2Fb')).toBeNull()
+    expect(matchRemoteRoute('GET', '/api/files/export/..')).toBeNull()
+    expect(matchRemoteRoute('GET', '/api/files/export/.')).toBeNull()
+    expect(matchRemoteRoute('GET', '/api/files/export/a%0d%0ab')).toBeNull()
+    expect(matchRemoteRoute('GET', '/api/files/export/%09tab')).toBeNull()
+    expect(matchRemoteRoute('GET', '/api/files/export/%007f')).toBeNull()
+    expect(
+      matchRemoteRoute('GET', `/api/files/export/${encodeURIComponent('durable://42')}`)
+    ).toBeNull()
   })
 
-  it('rejects traversal and control characters in captured segments', () => {
-    expect(matchRemoteRoute('GET', '/api/session/..')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/session/.')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/session/a%0d%0ab')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/session/%09tab')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/session/%007f')).toBeNull()
-  })
-
-  it('denies wrong methods, unknown paths, and traversal — deny by default', () => {
-    expect(matchRemoteRoute('GET', '/api/pair')).toBeNull()
-    expect(matchRemoteRoute('POST', '/api/session-list')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/nope')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/session/a/b')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api/session/')).toBeNull()
-    expect(matchRemoteRoute('GET', '/api')).toBeNull()
+  it('rejects all 21 removed legacy REST routes', () => {
+    const removed: ReadonlyArray<readonly ['GET' | 'POST', string]> = [
+      ['GET', '/api/workspaces'],
+      ['GET', '/api/models'],
+      ['GET', '/api/providers'],
+      ['GET', '/api/session-list'],
+      ['GET', '/api/session/abc123'],
+      ['POST', '/api/session/prompt'],
+      ['POST', '/api/session/steer'],
+      ['POST', '/api/session/follow-up'],
+      ['POST', '/api/session/abort'],
+      ['POST', '/api/conversations'],
+      ['POST', '/api/conversations/1/model'],
+      ['GET', '/api/conversations/1/events'],
+      ['POST', '/api/conversations/1/prompt'],
+      ['POST', '/api/conversations/1/steer'],
+      ['POST', '/api/conversations/1/follow-up'],
+      ['POST', '/api/conversations/1/abort'],
+      ['GET', '/api/turn-changes'],
+      ['GET', '/api/gates'],
+      ['POST', '/api/gates/g1/approve'],
+      ['POST', '/api/gates/g1/deny'],
+      ['GET', '/api/events'],
+    ]
+    for (const [method, routePath] of removed) {
+      expect(matchRemoteRoute(method, routePath), `${method} ${routePath}`).toBeNull()
+    }
   })
 
   it('denies non-allowlisted mutation surfaces by omission — 501, never a handler', () => {
     const forbidden = [
+      ['GET', '/api/pair'],
+      ['GET', '/api/nope'],
+      ['GET', '/api'],
       ['POST', '/api/pair/begin'],
       ['POST', '/api/auth/set-key'],
       ['POST', '/api/pty/write'],
@@ -61,12 +78,11 @@ describe('remote allowlist', () => {
       ['GET', '/api/files/preview/..'],
       ['POST', '/api/files/export/1'],
       ['GET', '/api/files/export/1/extra'],
-      ['GET', '/api/files/export/..'],
       ['GET', '/app.js'],
       ['GET', '/app.css'],
     ]
-    for (const [method, path] of forbidden) {
-      expect(matchRemoteRoute(method, path)).toBeNull()
+    for (const [method, routePath] of forbidden) {
+      expect(matchRemoteRoute(method, routePath)).toBeNull()
     }
     const exportMatch = matchRemoteRoute('GET', '/api/files/export/42')
     expect(exportMatch?.route.handler).toBe('files-export')
@@ -84,30 +100,8 @@ describe('remote protocol schemas', () => {
     expect(pairRequestSchema.safeParse({ code: '123456', name: 'x'.repeat(65) }).success).toBe(
       false
     )
-    // Unknown fields rejected, not passed through.
     expect(
       pairRequestSchema.safeParse({ code: '123456', name: 'phone', admin: true }).success
     ).toBe(false)
-  })
-
-  it('validates gate decisions, including the hunk payload', () => {
-    expect(gateDecisionSchema.safeParse({ gateToken: 'a'.repeat(16) }).success).toBe(true)
-    expect(
-      gateDecisionSchema.safeParse({ gateToken: 'a'.repeat(16), approvedIndexes: [0, 2] }).success
-    ).toBe(true)
-    expect(gateDecisionSchema.safeParse({ gateToken: 'short' }).success).toBe(false)
-    expect(
-      gateDecisionSchema.safeParse({ gateToken: 'a'.repeat(16), approvedIndexes: [-1] }).success
-    ).toBe(false)
-  })
-
-  it('validates Phase 9.4 prompt and abort request bodies strictly', () => {
-    expect(remotePromptRequestSchema.safeParse({ text: '  run tests  ' }).success).toBe(true)
-    expect(remotePromptRequestSchema.safeParse({ text: '   ' }).success).toBe(false)
-    expect(remotePromptRequestSchema.safeParse({ text: 'x'.repeat(16_001) }).success).toBe(false)
-    expect(remotePromptRequestSchema.safeParse({ text: 'ok', extra: 1 }).success).toBe(false)
-
-    expect(remoteAbortRequestSchema.safeParse({}).success).toBe(true)
-    expect(remoteAbortRequestSchema.safeParse({ force: true }).success).toBe(false)
   })
 })

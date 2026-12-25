@@ -27,6 +27,9 @@ export interface DaemonControlDeps {
   readonly host?: string
   readonly port: number
   readonly socketPath?: string
+  readonly localPort?: number
+  readonly localEndpoint?: string
+  readonly localSocketPath?: string
   readonly controlSocketPath: string
   readonly ui: 'renderer' | 'none'
   readonly isControlEnabled: () => boolean
@@ -73,6 +76,14 @@ export function buildDaemonControlHandler(
         const activeDeviceCount = devices.filter((d) => d.revokedAt === null).length
         const hostPart = deps.host !== undefined ? { host: deps.host } : {}
         const sockPart = deps.socketPath !== undefined ? { socketPath: deps.socketPath } : {}
+        const localPart: {
+          localPort?: number
+          localEndpoint?: string
+          localSocketPath?: string
+        } = {}
+        if (deps.localPort !== undefined) localPart.localPort = deps.localPort
+        if (deps.localEndpoint !== undefined) localPart.localEndpoint = deps.localEndpoint
+        if (deps.localSocketPath !== undefined) localPart.localSocketPath = deps.localSocketPath
         const result: ControlStatusResult = {
           state: deps.getState(),
           pid: process.pid,
@@ -90,7 +101,7 @@ export function buildDaemonControlHandler(
           activeDeviceCount,
           metrics,
         }
-        Object.assign(result, hostPart, sockPart)
+        Object.assign(result, hostPart, sockPart, localPart)
         return { ok: true, result }
       }
       case 'pair': {
@@ -152,10 +163,20 @@ export interface StartDaemonControlOptions {
   readonly platform: NodeJS.Platform
   readonly bind: DaemonBindSpec
   readonly port: number
+  readonly localPort?: number
+  readonly localSocketPath?: string
   readonly uiMode: 'renderer' | 'none'
   readonly deps: Omit<
     DaemonControlDeps,
-    'endpoint' | 'host' | 'port' | 'socketPath' | 'controlSocketPath' | 'ui'
+    | 'endpoint'
+    | 'host'
+    | 'port'
+    | 'socketPath'
+    | 'localPort'
+    | 'localEndpoint'
+    | 'localSocketPath'
+    | 'controlSocketPath'
+    | 'ui'
   >
   readonly onExternalStop?: () => void
   readonly log: (level: 'info' | 'warn' | 'error', text: string) => void
@@ -175,6 +196,18 @@ export async function startDaemonControlIfSupported(
     options.bind.kind === 'unix'
       ? `unix://${options.bind.socketPath}`
       : `http://${formatUrlHost(options.bind.host)}:${options.port}`
+  const localFields: {
+    localPort?: number
+    localEndpoint?: string
+    localSocketPath?: string
+  } = {}
+  if (options.localPort !== undefined) {
+    localFields.localPort = options.localPort
+    localFields.localEndpoint = `http://127.0.0.1:${options.localPort}`
+  }
+  if (options.localSocketPath !== undefined) {
+    localFields.localSocketPath = options.localSocketPath
+  }
   const handlerDeps: DaemonControlDeps =
     options.bind.kind === 'tcp'
       ? {
@@ -182,6 +215,7 @@ export async function startDaemonControlIfSupported(
           endpoint,
           host: options.bind.host,
           port: options.port,
+          ...localFields,
           controlSocketPath,
           ui: options.uiMode,
         }
@@ -190,6 +224,7 @@ export async function startDaemonControlIfSupported(
           endpoint,
           port: options.port,
           socketPath: options.bind.socketPath,
+          ...localFields,
           controlSocketPath,
           ui: options.uiMode,
         }

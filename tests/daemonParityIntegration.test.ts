@@ -139,7 +139,7 @@ describe('daemon PR 3A live HTTP/RPC/SSE integration', () => {
 
     // Connect real global SSE stream for Device A.
     const abortSse = new AbortController()
-    const sseRes = await fetch(`${devA.base}/api/events`, {
+    const sseRes = await fetch(`${devA.base}/api/v1/events`, {
       headers: { authorization: devA.headers.authorization },
       signal: abortSse.signal,
     })

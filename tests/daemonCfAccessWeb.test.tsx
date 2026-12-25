@@ -84,7 +84,7 @@ describe('Cloudflare Access Web expiry detection', () => {
     })
     const sseExpired = vi.fn()
     const stop = openDaemonSseStream({
-      url: 'https://openpi.example.com/api/events',
+      url: 'https://openpi.example.com/api/v1/events',
       getToken: () => 'tok-123',
       onFrame: () => undefined,
       onStatus: (s) => sseStatuses.push(s),

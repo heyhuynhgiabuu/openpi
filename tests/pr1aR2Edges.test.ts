@@ -39,8 +39,6 @@ describe('PR 1a R2 race & edge regressions', () => {
         calls.push({ conv: conversationId, onFrame, onStatus })
         return () => onStatus?.('closed')
       }),
-      openGlobalEvents: vi.fn(() => vi.fn()),
-      openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession,
       closeFileSession: vi.fn(async () => undefined),
       ...STUB_DAEMON_TICKET_METHODS,

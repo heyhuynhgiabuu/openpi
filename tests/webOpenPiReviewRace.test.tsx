@@ -76,11 +76,6 @@ function makeRaceHarness() {
       globalRef.handler = onFrame
       return vi.fn()
     }),
-    openGlobalEvents: vi.fn(({ onFrame }) => {
-      globalRef.handler = onFrame
-      return vi.fn()
-    }),
-    openConversationEvents: vi.fn(() => vi.fn()),
     openFileSession: vi.fn(async () => 1800),
     closeFileSession: vi.fn(async () => undefined),
     ...STUB_DAEMON_TICKET_METHODS,

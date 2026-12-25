@@ -84,7 +84,7 @@ describe('SseHub view_patch streaming', () => {
     })
 
     const fake = createFakeResponse()
-    hub.attach(fake.response, 10)
+    hub.attachMultiplexed(fake.response, 10, { conversationId: null })
     await Promise.resolve()
 
     const updated = makeView(1, {
@@ -130,7 +130,7 @@ describe('SseHub view_patch streaming', () => {
     })
 
     const fake = createFakeResponse()
-    hub.attach(fake.response, 1)
+    hub.attachMultiplexed(fake.response, 1, { conversationId: null })
     await Promise.resolve()
     expect(stops).toHaveLength(1)
 
@@ -166,7 +166,7 @@ describe('SseHub view_patch streaming', () => {
     })
 
     const fake = createFakeResponse()
-    hub.attach(fake.response, 7)
+    hub.attachMultiplexed(fake.response, 7, { conversationId: null })
     fake.emitClose()
 
     deferred.resolve?.(stopSpy)
@@ -188,7 +188,7 @@ describe('SseHub view_patch streaming', () => {
     })
 
     const fake = createFakeResponse()
-    hub.attach(fake.response, 3)
+    hub.attachMultiplexed(fake.response, 3, { conversationId: null })
     await Promise.resolve()
 
     activeBroadcaster.close()
@@ -222,7 +222,7 @@ describe('SseHub view_patch streaming', () => {
     })
 
     const fake = createFakeResponse()
-    hub.attach(fake.response, 9)
+    hub.attachMultiplexed(fake.response, 9, { conversationId: null })
     await Promise.resolve()
 
     expect(fake.isDestroyed()).toBe(false)

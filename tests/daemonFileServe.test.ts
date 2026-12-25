@@ -130,7 +130,7 @@ describe('daemon /api/files/ security matrix', () => {
 
     // File cookie must NOT authenticate bearer endpoints.
     expect((await fetch(`${baseUrl}/api/health`, { headers: { cookie } })).status).toBe(401)
-    expect((await fetch(`${baseUrl}/api/events`, { headers: { cookie } })).status).toBe(401)
+    expect((await fetch(`${baseUrl}/api/v1/events`, { headers: { cookie } })).status).toBe(401)
     expect(
       (
         await fetch(`${baseUrl}/api/rpc/app.info`, {

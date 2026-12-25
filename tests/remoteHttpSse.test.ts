@@ -27,16 +27,7 @@ beforeAll(async () => {
   registry = new GateRegistry()
   hub = new SseHub(registry)
   hub.start()
-  const handlers = createRemoteHandlers({
-    auth: {
-      getAgentDir: () => tmpDir,
-      getSessionState: () => null,
-      getSessionIndex: () => null,
-      activeWorkspacePath: () => null,
-    },
-    sessionIndex: () => null,
-    registry,
-  })
+  const handlers = createRemoteHandlers({})
   server = await startRemoteServer({ auth, handlers, port: 0, hub })
   base = `http://127.0.0.1:${server.port}`
   const { code } = auth.beginPairing()
@@ -57,7 +48,7 @@ afterAll(async () => {
 
 describe('remote SSE stream', () => {
   it('streams gate_update and session events to a paired client', async () => {
-    const response = await fetch(`${base}/api/events`, {
+    const response = await fetch(`${base}/api/v1/events`, {
       headers: { authorization: `Bearer ${token}` },
     })
     expect(response.status).toBe(200)
@@ -81,6 +72,6 @@ describe('remote SSE stream', () => {
   })
 
   it('requires the bearer token like every other route', async () => {
-    expect((await fetch(`${base}/api/events`)).status).toBe(401)
+    expect((await fetch(`${base}/api/v1/events`)).status).toBe(401)
   })
 })

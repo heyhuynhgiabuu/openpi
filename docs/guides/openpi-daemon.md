@@ -45,7 +45,7 @@ node out/daemon/index.js auth list --data-dir /var/lib/openpi
 
 ## 3. Register allowed workspaces
 
-`POST /api/conversations` only creates sessions inside explicitly registered local workspace directories. Register them ahead of time or pass repeatable `--workspace` flags at startup:
+`POST /api/rpc/sessions.create` only creates sessions inside explicitly registered local workspace directories. Register them ahead of time or pass repeatable `--workspace` flags at startup:
 
 ```bash
 node out/daemon/index.js workspace add /path/to/repo --data-dir /var/lib/openpi

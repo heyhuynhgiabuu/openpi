@@ -4,6 +4,8 @@ export const DAEMON_CONFIG_KEYS = [
   'host',
   'port',
   'socketPath',
+  'localPort',
+  'localSocketPath',
   'localAttachToken',
   'ui',
   'webDir',
@@ -41,6 +43,7 @@ export function applyDaemonConfigSet(
   switch (key) {
     case 'host':
     case 'socketPath':
+    case 'localSocketPath':
     case 'webDir':
     case 'keyFile':
     case 'cfAccessTeam':
@@ -49,13 +52,14 @@ export function applyDaemonConfigSet(
       else next[key] = trimmed
       break
     case 'port':
+    case 'localPort':
       if (clearing) {
-        delete next.port
+        delete next[key]
       } else {
         if (!/^(?:0|[1-9]\d{0,4})$/.test(trimmed)) {
-          throw new Error(`Invalid port value: "${rawValue}" (expected 0..65535)`)
+          throw new Error(`Invalid ${key} value: "${rawValue}" (expected 0..65535)`)
         }
-        next.port = Number(trimmed)
+        next[key] = Number(trimmed)
       }
       break
     case 'ui':

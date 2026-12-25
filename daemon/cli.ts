@@ -95,6 +95,10 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
       ? undefined
       : cfg?.host
   const port = explicitFlags.has('port') ? args.port : cfg?.port
+  const localPort = explicitFlags.has('localPort') ? args.localPort : cfg?.localPort
+  const localSocketPath = explicitFlags.has('localSocketPath')
+    ? args.localSocketPath
+    : cfg?.localSocketPath
   const localAttachToken = explicitFlags.has('localAttachToken')
     ? args.localAttachToken
     : socketPath
@@ -165,6 +169,8 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
       host,
       port,
       socketPath,
+      localPort,
+      localSocketPath,
       localAttachToken,
       webUiDir,
       uiMode,
@@ -196,6 +202,11 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     cipherSource: daemon.cipherSource,
     version: daemon.hostConfig.version,
   }
+  if (daemon.localPort !== undefined) {
+    listeningEvent.localPort = daemon.localPort
+    listeningEvent.localEndpoint = `http://127.0.0.1:${daemon.localPort}`
+  }
+  if (daemon.localSocketPath) listeningEvent.localSocketPath = daemon.localSocketPath
   if (daemon.controlSocketPath) listeningEvent.controlSocketPath = daemon.controlSocketPath
   console.log(JSON.stringify(listeningEvent))
 
