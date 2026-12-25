@@ -32,6 +32,7 @@ import {
 import { buildAttachmentRpcMethods } from './rpc/attachmentMethods'
 import { buildArtifactRpcMethods } from './rpc/artifactMethods'
 import { buildDeviceRpcMethods } from './rpc/deviceMethods'
+import { isRegisteredDaemonConversation } from './rpc/registeredConversation'
 import { buildSearchRpcMethods } from './rpc/searchMethods'
 import { createDaemonMcpOAuthController } from './rpc/mcpOAuthController'
 import { createDaemonProviderOAuthController } from './rpc/providerOAuthController'
@@ -136,11 +137,9 @@ export async function startDaemonHttpServer(
   const cfAccess = options.cfAccess ? createCfAccessVerifier(options.cfAccess) : undefined
   const isAuthorizedActiveConv = (id: number) =>
     isAuthorizedWritableSession(options.sessionIndex, id)
-  const isAuthorizedLocalAttachmentConv = (id: number) =>
-    isAuthorizedLocalAttachmentSession(options.sessionIndex, id)
   const attachmentMethods = buildAttachmentRpcMethods({
     attachmentStore: interactive.attachments,
-    isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
+    isAuthorizedConversation: (id) => isAuthorizedLocalAttachmentSession(options.sessionIndex, id),
   })
   const deviceMethods = buildDeviceRpcMethods({
     auth: options.auth,
@@ -265,7 +264,8 @@ export async function startDaemonHttpServer(
       {
         auth: options.auth,
         handlers: buildDaemonRemoteHandlers(wiringDeps),
-        authorizeConversationEvents: (id: number) => options.host.isConversationAuthorized(id),
+        authorizeConversationEvents: (id: number) =>
+          isRegisteredDaemonConversation(options.sessionIndex, options.host, id),
         hub: options.hub,
         serveWebUi: webUiManifest
           ? (req, pathname, res) => serveWebUiRequest(webUiManifest, pathname, res, req)

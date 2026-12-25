@@ -31,6 +31,7 @@ import {
 import type { DaemonBindSpec } from './bind'
 import { knownProtectedDataRoots } from './hostConfig'
 import { ensureLocalAttachToken } from './localAttach'
+import { isRegisteredDurableSession } from './rpc/registeredConversation'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
@@ -171,6 +172,8 @@ export function createDaemonHostAndHub(params: {
       return dir ? [dir] : []
     },
     sessionSearchIndex: params.stores.sessionSearchIndex,
+    isAuthorizedSessionSearchConversation: (id) =>
+      isRegisteredDurableSession(params.stores.sessionIndex, id, { requireActive: true }),
     artifactStore: params.stores.artifactStore,
     getAgentDir: () => params.agentDir,
     emitSidecarMessage: (msg) => params.uiEvents.handleRuntimeMessage(msg, () => hostRef),

@@ -165,6 +165,8 @@ describe('PR #522 Greptile P1 regressions', () => {
     const deviceStore = await RemoteDeviceStore.open(db)
     const auth = new RemoteAuth(deviceStore)
     const sessionIndex = await SessionIndexStore.open(db)
+    await sessionIndex.upsertWorkspace('ssh://prod/%2Fapp')
+    await sessionIndex.upsertWorkspace(wsDir)
     await sessionIndex.upsertDurableSession({
       path: 'durable://1',
       sessionId: 'durable-1',

@@ -25,7 +25,7 @@ export interface AttachmentPutDeps {
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
 }
 
 /**
@@ -50,7 +50,7 @@ export async function handleAttachmentPutStream(
     return
   }
   const { conversationId, fileName, mimeType, maxBytes } = consumed.payload
-  if (!deps.isAuthorizedConversation(conversationId)) {
+  if (!(await deps.isAuthorizedConversation(conversationId))) {
     respond(response, 404, { error: 'not_found' }, { closeConnection: true })
     return
   }
@@ -242,7 +242,7 @@ export async function handleAttachmentPutStream(
         const denied = revoked
           ? { status: 401 as const, error: 'unauthorized' }
           : await checkUploadDeviceAccess(deps, consumed.deviceId)
-        if (revoked || denied || !deps.isAuthorizedConversation(conversationId)) {
+        if (revoked || denied || !(await deps.isAuthorizedConversation(conversationId))) {
           unlinkQuietly(reserved.tempPath)
           reserved.release()
           const status = revoked ? 401 : denied ? denied.status : 404

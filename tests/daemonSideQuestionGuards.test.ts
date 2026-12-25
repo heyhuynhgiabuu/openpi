@@ -73,6 +73,18 @@ describe('daemon sideQuestion race & attachment guards', () => {
     const db = await openNodeSqliteDatabase(':memory:')
     const sessionIndex = await SessionIndexStore.open(db)
     await sessionIndex.upsertWorkspace(ws)
+    await sessionIndex.upsertDurableSession({
+      path: 'durable://10',
+      sessionId: 'durable-10',
+      durableConversationId: 10,
+      rootConversationId: 10,
+      isBranchHead: true,
+      cwd: ws,
+      workspacePath: ws,
+      title: 'Conv 10',
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: '2026-12-20T00:00:00.000Z',
+    })
 
     const connected = new Set([1])
     let authGate: (() => void) | null = null

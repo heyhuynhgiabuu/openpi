@@ -18,6 +18,7 @@ import { createDetachedPtyBroker } from './ptyHostClient'
 import { ptyIdSchema, type PtyBroker } from './ptyHostProtocol'
 import { PtyWsServer } from './ptyWs'
 import { resolveAuthorizedCwd, resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
+import { isAuthorizedWritableSession } from './remoteWiring'
 import { buildPtyRpcMethods } from './rpc/ptyMethods'
 import { RpcError, type RpcMethodSpec } from './rpc/types'
 import { handleUploadPutStream } from './uploadHttp'
@@ -101,13 +102,8 @@ export function createInteractiveDaemonHandles(
   const uploads = new DaemonUploadStore({ dataDir: options.dataDir })
   const attachments =
     options.attachmentStore ?? new ConversationAttachmentStore({ dataDir: options.dataDir })
-  const isAuthorizedConv = (conversationId: number): boolean => {
-    const sessionPath = `durable://${conversationId}`
-    return (
-      options.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
-      !options.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-    )
-  }
+  const isAuthorizedConv = (conversationId: number): Promise<boolean> =>
+    isAuthorizedWritableSession(options.sessionIndex, conversationId)
   const isRemoteConv = (conversationId: number): boolean =>
     isRemoteWorkspaceKey(
       options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
@@ -217,7 +213,7 @@ export function createInteractiveDaemonHandles(
       if (!options.isControlEnabled()) return { status: 403, body: { error: 'control_disabled' } }
       const parsed = attachmentTicketRequestSchema.safeParse(rawBody)
       if (!parsed.success) return { status: 400, body: { error: 'invalid_request' } }
-      if (!isAuthorizedConv(parsed.data.conversationId)) {
+      if (!(await isAuthorizedConv(parsed.data.conversationId))) {
         return { status: 404, body: { error: 'not_found' } }
       }
       if (isRemoteConv(parsed.data.conversationId)) {
@@ -254,7 +250,7 @@ export function createInteractiveDaemonHandles(
           isControlEnabled: options.isControlEnabled,
           isDeviceActive,
           canDeviceMutate,
-          isAuthorizedConversation: (id) => isAuthorizedConv(id) && !isRemoteConv(id),
+          isAuthorizedConversation: async (id) => (await isAuthorizedConv(id)) && !isRemoteConv(id),
         },
         ticket,
         request,

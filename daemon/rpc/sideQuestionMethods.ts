@@ -11,6 +11,7 @@ import { sideQuestionAbortRequestSchema, sideQuestionAskRequestSchema } from '..
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { resolveAuthorizedCwd } from './authorizedCwd'
 import { createRpcBuilders } from './configMethods'
+import { isRegisteredDaemonConversation } from './registeredConversation'
 import { RpcError, type RpcMethodSpec } from './types'
 
 export interface DaemonSideQuestionDeps {
@@ -84,7 +85,10 @@ export function createDaemonSideQuestionController(
 
         if (conversationId !== undefined) {
           const authorized = await deps.host.isConversationAuthorized(conversationId)
-          if (!authorized) {
+          if (
+            !authorized ||
+            !(await isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId))
+          ) {
             throw new RpcError(404, 'not_found', 'Conversation not found')
           }
           const meta = await deps.host.openConversationMeta(conversationId)

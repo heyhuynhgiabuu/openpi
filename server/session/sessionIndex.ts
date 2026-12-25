@@ -101,9 +101,6 @@ export class SessionIndexStore {
   async close(): Promise<void> {
     if (this.ownsDb) await this.db.close()
   }
-
-  // ── Workspace methods ───────────────────────────────────────────────────────
-
   async upsertWorkspace(cwd: string): Promise<string> {
     return sq.upsertWorkspace(this.db, cwd)
   }
@@ -139,8 +136,6 @@ export class SessionIndexStore {
   async listWorkspaces(): Promise<WorkspaceInfo[]> {
     return sq.listWorkspaces(this.db)
   }
-  // ── Session refresh + listing ────────────────────────────────────────────────
-
   async refreshSessions(
     activeSessionPath?: string | null,
     workspacePath?: string
@@ -167,15 +162,14 @@ export class SessionIndexStore {
   async listSessions(
     options: SessionListOptions = {},
     activeSessionPath?: string | null,
-    workspacePath?: string
+    workspacePath?: string,
+    filter?: sq.SessionListFilter
   ): Promise<SessionListItem[]> {
-    return sq.listSessions(this.db, options, activeSessionPath, workspacePath)
+    return sq.listSessions(this.db, options, activeSessionPath, workspacePath, filter)
   }
   async getUsageSummary(request: UsageSummaryRequest = {}): Promise<UsageSummary> {
     return _getUsageSummary(this.db, request)
   }
-  // ── Durable session index helpers ───────────────────────────────────────────
-
   async upsertDurableSession(input: DurableSessionIndexInput): Promise<void> {
     await this.db.transaction((tx) => upsertDurableSessionRow(tx, input))
     this.sessionTitles.set(input.path, input.title)
@@ -252,8 +246,8 @@ export class SessionIndexStore {
     )
     return row?.durable_conversation_id != null ? Number(row.durable_conversation_id) : null
   }
-  listArchivedDurableSessions() {
-    return dsq.listArchivedDurableSessions(this.db)
+  listArchivedDurableSessions(filter?: dsq.ArchivedSessionFilter) {
+    return dsq.listArchivedDurableSessions(this.db, filter)
   }
   async getSessionWorkspace(sessionPath: string): Promise<string | null> {
     const row = await this.db.get<{ workspace_path: string }>(
@@ -272,15 +266,12 @@ export class SessionIndexStore {
   ): Promise<SessionHistoryPage> {
     return readCachedHistoryPage(this.messageCache, this.MAX_CACHE_ENTRIES, sessionPath, options)
   }
-
-  // ── Session tree ────────────────────────────────────────────────────────────
   getSessionTree(sessionPath: string, leafId?: string): SessionTreeResponse {
     return buildSessionTree(sessionPath, leafId)
   }
   getSessionTrajectory(sessionPath: string, leafId?: string): SessionTrajectoryResponse {
     return buildSessionTrajectory(sessionPath, leafId)
   }
-  // ── Preferences (write-through cache over single SqliteDatabase queue) ──────
   getPref(key: string): string | null {
     return this.prefsCache.get(key) ?? null
   }

@@ -13,7 +13,7 @@ const MAX_STATE_RPC_BODY_BYTES = 128 * 1024
 
 export function buildArtifactRpcMethods(deps: {
   readonly artifactStore: ArtifactStore
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
   readonly now?: () => number
 }): ReadonlyArray<[string, RpcMethodSpec]> {
   const now = deps.now ?? Date.now
@@ -57,7 +57,7 @@ export function buildArtifactRpcMethods(deps: {
         maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
         schema: listArtifactsRequestSchema,
         handler: async ({ conversationId }) => {
-          if (!deps.isAuthorizedConversation(conversationId)) {
+          if (!(await deps.isAuthorizedConversation(conversationId))) {
             throw new RpcError(404, 'not_found', 'Conversation not found')
           }
           return { artifacts: await deps.artifactStore.list(conversationId) }
@@ -72,7 +72,7 @@ export function buildArtifactRpcMethods(deps: {
         schema: getArtifactRequestSchema,
         handler: async ({ id }) => {
           const item = await deps.artifactStore.get(id)
-          if (!item || !deps.isAuthorizedConversation(item.conversationId)) {
+          if (!item || !(await deps.isAuthorizedConversation(item.conversationId))) {
             throw new RpcError(404, 'artifact_not_found', 'Artifact not found')
           }
           return item
@@ -88,7 +88,7 @@ export function buildArtifactRpcMethods(deps: {
         schema: setArtifactStateRequestSchema,
         handler: async ({ id, state }) => {
           const existing = await deps.artifactStore.get(id)
-          if (!existing || !deps.isAuthorizedConversation(existing.conversationId)) {
+          if (!existing || !(await deps.isAuthorizedConversation(existing.conversationId))) {
             throw new RpcError(404, 'artifact_not_found', 'Artifact not found')
           }
           try {
@@ -109,7 +109,7 @@ export function buildArtifactRpcMethods(deps: {
         schema: deleteArtifactRequestSchema,
         handler: async ({ id }) => {
           const existing = await deps.artifactStore.get(id)
-          if (!existing || !deps.isAuthorizedConversation(existing.conversationId)) {
+          if (!existing || !(await deps.isAuthorizedConversation(existing.conversationId))) {
             throw new RpcError(404, 'artifact_not_found', 'Artifact not found')
           }
           return { deleted: await deps.artifactStore.delete(id) }

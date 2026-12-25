@@ -4,7 +4,9 @@ import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import * as trustManifest from '../services/workspaceTrustManifest'
 import { canonicalizePath, displayNameForPath } from './sessionEntryUtils'
 
-// ── Internal row types ──────────────────────────────────────────────────────
+export interface SessionListFilter {
+  readonly registeredWorkspacesOnly?: boolean
+}
 
 type WorkspaceRow = {
   path: string
@@ -36,9 +38,6 @@ type SessionRow = {
   file_mtime: number
   worktree_branch?: string | null
 }
-
-// ── Workspace queries ───────────────────────────────────────────────────────
-
 const UPSERT_WORKSPACE_SQL = `insert into workspaces(path, display_name, last_opened_at)
   values (?, ?, ?)
   on conflict(path) do update set
@@ -185,9 +184,6 @@ export async function deleteMissingSessions(
 
   await db.run(`delete from sessions where ${where.join(' and ')}`, ...params)
 }
-
-// ── Preference queries ──────────────────────────────────────────────────────
-
 export async function loadAllPrefs(db: SqliteDatabase): Promise<Map<string, string>> {
   const rows = await db.all<{ key: string; value: string }>('select key, value from prefs')
   const map = new Map<string, string>()
@@ -208,14 +204,12 @@ export async function setPref(db: SqliteDatabase, key: string, value: string): P
     value
   )
 }
-
-// ── Session listing ─────────────────────────────────────────────────────────
-
 export async function listSessions(
   db: SqliteDatabase,
   options: ipc.SessionListOptions = {},
   activeSessionPath?: string | null,
-  workspacePath?: string
+  workspacePath?: string,
+  filter?: SessionListFilter
 ): Promise<ipc.SessionListItem[]> {
   const showRecent = options.showRecent ?? true
   const recentDays = options.recentDays ?? 30
@@ -223,9 +217,7 @@ export async function listSessions(
   const query = options.query?.trim().toLowerCase()
   const limit = options.limit ? Math.min(Math.max(options.limit, 1), 500) : null
   const offset = options.offset ? Math.max(options.offset, 0) : 0
-
-  // Invariant #4: hide subagent child conversations (`owner_task_id IS NOT NULL`), plus archived/deleted
-  // and non-head branches from `navigate_tree`.
+  // Hide subagent children (`owner_task_id`), archived/deleted, and non-head branches.
   const where: string[] = [
     'owner_task_id is null',
     'deleted_at is null',
@@ -234,7 +226,11 @@ export async function listSessions(
     'path not in (select imported_from_jsonl from sessions where imported_from_jsonl is not null)',
   ]
   const params: SqliteValue[] = []
-
+  if (filter?.registeredWorkspacesOnly) {
+    where.push(
+      'exists (select 1 from workspaces w where w.path = sessions.workspace_path and w.last_opened_at is not null)'
+    )
+  }
   if (workspacePath) {
     where.push('workspace_path = ?')
     params.push(workspacePath)

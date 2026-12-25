@@ -80,6 +80,18 @@ describe('daemon sideQuestion RPC & device isolation', () => {
     const sessionIndex = await SessionIndexStore.open(db)
     await sessionIndex.upsertWorkspace(wsA)
     await sessionIndex.upsertWorkspace(wsB)
+    await sessionIndex.upsertDurableSession({
+      path: 'durable://10',
+      sessionId: 'durable-10',
+      durableConversationId: 10,
+      rootConversationId: 10,
+      isBranchHead: true,
+      cwd: wsA,
+      workspacePath: wsA,
+      title: 'Conv 10',
+      createdAt: '2026-12-20T00:00:00.000Z',
+      updatedAt: '2026-12-20T00:00:00.000Z',
+    })
 
     const captured: Context[] = []
     const firstStream: { release: (() => void) | null } = { release: null }

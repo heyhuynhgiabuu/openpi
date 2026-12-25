@@ -70,6 +70,18 @@ export async function setupRpcTestServer(options: {
   await db.exec('PRAGMA foreign_keys = ON')
   const sessionIndex = await SessionIndexStore.open(db)
   await sessionIndex.upsertWorkspace(wsDir)
+  await sessionIndex.upsertDurableSession({
+    path: 'durable://1',
+    sessionId: 'durable-1',
+    durableConversationId: 1,
+    rootConversationId: 1,
+    isBranchHead: true,
+    cwd: wsDir,
+    workspacePath: wsDir,
+    title: 'Seeded',
+    createdAt: '2026-12-20T00:00:00.000Z',
+    updatedAt: '2026-12-20T00:00:00.000Z',
+  })
   const permissionStore = await openPermissionStore(db, sessionIndex)
   const notificationStore = createNotificationStore(db)
 

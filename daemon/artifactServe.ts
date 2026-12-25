@@ -5,7 +5,7 @@ import { ARTIFACT_ID_RE } from '../src/lib/ipc/sandboxedArtifacts'
 
 export interface ServeArtifactOptions {
   readonly artifactStore: ArtifactStore
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
 }
 
 function writeNotFound(response: ServerResponse): void {
@@ -31,7 +31,7 @@ export async function serveAuthorizedArtifactRequest(
     return
   }
   const artifact = await options.artifactStore.getForServe(rawId)
-  if (!artifact || !options.isAuthorizedConversation(artifact.conversationId)) {
+  if (!artifact || !(await options.isAuthorizedConversation(artifact.conversationId))) {
     writeNotFound(response)
     return
   }

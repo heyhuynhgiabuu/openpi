@@ -17,6 +17,10 @@ import type { DurableMainHost } from '../../server/session/durableMainTypes'
 import type { NotificationStore } from '../../server/session/notificationStore'
 import type { SessionIndexStore } from '../../server/session/sessionIndex'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
+import {
+  isRegisteredDaemonConversation,
+  isRegisteredDurableSession,
+} from './registeredConversation'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
 
 export interface ConfigRpcDeps {
@@ -189,6 +193,11 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
       read(
         z.object({ conversationId: z.number().int().positive().safe() }).strict(),
         async ({ conversationId }) => {
+          if (
+            !(await isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId))
+          ) {
+            throw new RpcError(404, 'not_found')
+          }
           const state = await deps.host.getConversationPermissionById(conversationId)
           return { ...state, sandbox: localSandbox() }
         }
@@ -204,6 +213,9 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
           })
           .strict(),
         async ({ conversationId, mode }) => {
+          if (!(await isRegisteredDurableSession(deps.sessionIndex, conversationId))) {
+            throw new RpcError(404, 'not_found')
+          }
           const state = await deps.host.setConversationPermissionModeById(conversationId, mode)
           deps.onPermissionsChanged()
           return { ...state, sandbox: localSandbox() }

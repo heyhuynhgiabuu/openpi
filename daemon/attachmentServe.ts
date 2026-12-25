@@ -69,7 +69,7 @@ function safeDownloadFilename(id: string): string {
 export async function serveAuthorizedAttachmentRequest(
   deps: {
     readonly attachmentStore: ConversationAttachmentStore
-    readonly isAuthorizedConversation: (conversationId: number) => boolean
+    readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
   },
   conversationIdParam: string,
   idParam: string,
@@ -81,7 +81,10 @@ export async function serveAuthorizedAttachmentRequest(
     return
   }
   const conversationId = Number(conversationIdParam)
-  if (!Number.isSafeInteger(conversationId) || !deps.isAuthorizedConversation(conversationId)) {
+  if (
+    !Number.isSafeInteger(conversationId) ||
+    !(await deps.isAuthorizedConversation(conversationId))
+  ) {
     sendJsonError(response, 404, 'not_found')
     return
   }

@@ -7,7 +7,7 @@ import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSp
 
 export function buildAttachmentRpcMethods(deps: {
   readonly attachmentStore: ConversationAttachmentStore
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
 }): ReadonlyArray<[string, RpcMethodSpec]> {
   return [
     [
@@ -16,8 +16,8 @@ export function buildAttachmentRpcMethods(deps: {
         access: 'read',
         maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
         schema: attachmentListRequestSchema,
-        handler: ({ conversationId }) => {
-          if (!deps.isAuthorizedConversation(conversationId)) {
+        handler: async ({ conversationId }) => {
+          if (!(await deps.isAuthorizedConversation(conversationId))) {
             throw new RpcError(404, 'not_found', 'Conversation not found')
           }
           return { attachments: deps.attachmentStore.list(conversationId) }
@@ -30,8 +30,8 @@ export function buildAttachmentRpcMethods(deps: {
         access: 'mutate',
         maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
         schema: attachmentDeleteRequestSchema,
-        handler: ({ conversationId, id }) => {
-          if (!deps.isAuthorizedConversation(conversationId)) {
+        handler: async ({ conversationId, id }) => {
+          if (!(await deps.isAuthorizedConversation(conversationId))) {
             throw new RpcError(404, 'not_found', 'Conversation not found')
           }
           return { deleted: deps.attachmentStore.delete(conversationId, id) }
