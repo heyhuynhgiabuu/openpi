@@ -91,9 +91,22 @@ export interface OpenPiRemoteTargetsAPI {
   addRemoteWorkspace(input: AddRemoteWorkspaceRequest): Promise<AddRemoteWorkspaceResult>
 }
 
+export interface PtySessionInfo {
+  id: string
+  cwd: string
+  cols: number
+  rows: number
+  createdAt: number
+  alive: boolean
+  exitCode: number | null
+}
+
 export interface OpenPiTerminalAPI {
   pty: {
     create(cwd: string, cols: number, rows: number): Promise<string>
+    attach?(ptyId: string): Promise<string>
+    list?(): Promise<PtySessionInfo[]>
+    detach?(ptyId: string): void
     write(id: string, data: string): void
     resize(id: string, cols: number, rows: number): void
     close(id: string): void

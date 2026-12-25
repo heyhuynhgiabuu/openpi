@@ -7,6 +7,7 @@ import {
   checkServerOrigin,
   type BoundServerState,
 } from '../server/remote/serverBind'
+import { ptyIdSchema, type PtyAttachment, type PtyBroker } from './ptyHostProtocol'
 import { spawnDaemonPty } from './ptyManager'
 import { attachPtySession, type ActivePtySession } from './ptyWsSession'
 import { TicketStore, type MintedTicket } from './ticketStore'
@@ -16,21 +17,30 @@ const nodeRequire = createRequire(import.meta.url)
 const { WebSocketServer } = nodeRequire('ws') as typeof import('ws')
 
 export const PTY_WS_PATH = '/api/pty/ws'
+const PTY_ATTACH_WS_RE = /^\/api\/v1\/pty\/([^/]+)\/attach$/
 const MAX_WS_PAYLOAD_BYTES = 64 * 1024
 const MAX_PTYS_PER_DEVICE = 4
 const MAX_GLOBAL_PTYS = 16
 
-export interface PtyTicketPayload {
-  readonly cwd: string
-  readonly cols: number
-  readonly rows: number
-}
+export type PtyTicketPayload =
+  | {
+      readonly mode?: 'spawn'
+      readonly cwd: string
+      readonly cols: number
+      readonly rows: number
+    }
+  | {
+      readonly mode: 'attach'
+      readonly ptyId: string
+      readonly cwd: string
+    }
 
 export interface PtyWsServerDeps {
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
   readonly authorizeCwd: (cwd: string) => Promise<string | null>
+  readonly broker?: PtyBroker
   readonly trustProxy?: boolean
   readonly allowedOrigins?: readonly string[]
   readonly socketPath?: string
@@ -97,9 +107,25 @@ export class PtyWsServer {
       rejectUpgrade(socket, 400, 'Bad Request')
       return
     }
+    let attachPtyId: string | null = null
     if (parsedUrl.pathname !== PTY_WS_PATH) {
-      rejectUpgrade(socket, 404, 'Not Found')
-      return
+      const m = PTY_ATTACH_WS_RE.exec(parsedUrl.pathname)
+      if (!m?.[1]) {
+        rejectUpgrade(socket, 404, 'Not Found')
+        return
+      }
+      let decodedId: string
+      try {
+        decodedId = decodeURIComponent(m[1])
+      } catch {
+        rejectUpgrade(socket, 400, 'Bad Request')
+        return
+      }
+      if (!ptyIdSchema.safeParse(decodedId).success) {
+        rejectUpgrade(socket, 400, 'Bad Request')
+        return
+      }
+      attachPtyId = decodedId
     }
     const ticketParams = parsedUrl.searchParams.getAll('ticket')
     if (ticketParams.length !== 1) {
@@ -141,53 +167,37 @@ export class PtyWsServer {
     }
 
     let attached = false
+    let preAttached: PtyAttachment | undefined
     try {
-      const active = await this.deps.isDeviceActive(consumed.deviceId).catch(() => false)
-      if (!active || socket.destroyed) {
-        rejectUpgrade(socket, 401, 'Unauthorized')
-        return
-      }
-      if (this.deps.canDeviceMutate) {
-        const canMutate = await this.deps.canDeviceMutate(consumed.deviceId).catch(() => false)
-        if (!canMutate || socket.destroyed) {
+      if (attachPtyId !== null) {
+        if (consumed.payload.mode !== 'attach' || consumed.payload.ptyId !== attachPtyId) {
           rejectUpgrade(socket, 403, 'Forbidden')
           return
         }
-      }
-      if (this.closed || !this.deps.isControlEnabled()) {
-        rejectUpgrade(
-          socket,
-          this.closed ? 503 : 403,
-          this.closed ? 'Service Unavailable' : 'Forbidden'
-        )
+      } else if (consumed.payload.mode === 'attach') {
+        rejectUpgrade(socket, 403, 'Forbidden')
         return
       }
+      if (!(await this.checkAccess(consumed.deviceId, socket))) return
       const authorizedCwd = await this.deps.authorizeCwd(consumed.payload.cwd)
       if (!authorizedCwd || socket.destroyed) {
         rejectUpgrade(socket, 403, 'Forbidden')
         return
       }
-      // Re-check revocation, role, and shutdown right after async authorizeCwd with zero awaits before handleUpgrade.
-      const stillActive = await this.deps.isDeviceActive(consumed.deviceId).catch(() => false)
-      if (!stillActive || socket.destroyed) {
-        rejectUpgrade(socket, 401, 'Unauthorized')
-        return
-      }
-      if (this.deps.canDeviceMutate) {
-        const stillCanMutate = await this.deps.canDeviceMutate(consumed.deviceId).catch(() => false)
-        if (!stillCanMutate || socket.destroyed) {
-          rejectUpgrade(socket, 403, 'Forbidden')
+      if (attachPtyId !== null) {
+        if (!this.deps.broker) {
+          rejectUpgrade(socket, 503, 'Service Unavailable')
           return
         }
+        const maybeAtt = await this.deps.broker.attach(attachPtyId)
+        if (!maybeAtt) {
+          rejectUpgrade(socket, 404, 'Not Found')
+          return
+        }
+        preAttached = maybeAtt
       }
-      if (this.closed || !this.deps.isControlEnabled()) {
-        rejectUpgrade(
-          socket,
-          this.closed ? 503 : 403,
-          this.closed ? 'Service Unavailable' : 'Forbidden'
-        )
-        return
-      }
+      // Re-check revocation, role, and shutdown right after async authorizeCwd/attach with zero awaits before handleUpgrade.
+      if (!(await this.checkAccess(consumed.deviceId, socket))) return
       this.wss.handleUpgrade(request, socket, head, (ws) => {
         attached = true
         attachPtySession({
@@ -197,6 +207,8 @@ export class PtyWsServer {
           payload: consumed.payload,
           releaseSlot,
           spawnPty: this.spawnPty,
+          broker: this.deps.broker,
+          preAttached,
           isDeviceActive: this.deps.isDeviceActive,
           canDeviceMutate: this.deps.canDeviceMutate,
           heartbeatMs: this.deps.heartbeatMs,
@@ -206,7 +218,10 @@ export class PtyWsServer {
         })
       })
     } finally {
-      if (!attached) releaseSlot()
+      if (!attached) {
+        preAttached?.detach()
+        releaseSlot()
+      }
     }
   }
 
@@ -230,6 +245,30 @@ export class PtyWsServer {
     this.tickets.clear()
     for (const session of [...this.sessions]) session.cleanup()
     this.wss.close()
+  }
+
+  private async checkAccess(deviceId: number, socket: Duplex): Promise<boolean> {
+    const active = await this.deps.isDeviceActive(deviceId).catch(() => false)
+    if (!active || socket.destroyed) {
+      rejectUpgrade(socket, 401, 'Unauthorized')
+      return false
+    }
+    if (this.deps.canDeviceMutate) {
+      const ok = await this.deps.canDeviceMutate(deviceId).catch(() => false)
+      if (!ok || socket.destroyed) {
+        rejectUpgrade(socket, 403, 'Forbidden')
+        return false
+      }
+    }
+    if (this.closed || !this.deps.isControlEnabled()) {
+      rejectUpgrade(
+        socket,
+        this.closed ? 503 : 403,
+        this.closed ? 'Service Unavailable' : 'Forbidden'
+      )
+      return false
+    }
+    return true
   }
 
   private tryReserveSlot(deviceId: number): (() => void) | null {

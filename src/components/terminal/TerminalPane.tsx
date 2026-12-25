@@ -8,6 +8,7 @@ import { useAppearanceState } from '../../lib/useAppearanceState'
 import { parseTerminalIntegrationData } from './shellIntegration'
 import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
+import { isPtyNotFoundError } from '../../lib/daemon/webOpenPiPtyHelpers'
 import { clearActiveTerminalSelection } from '../../lib/terminalSelection'
 import { publishTerminalSnippet, snippetFromLines } from '../../lib/terminalSnippet'
 import {
@@ -18,16 +19,14 @@ import 'nerdfonts-web/nf.css'
 
 interface Props {
   id: string
+  ptyId?: string
   cwd: string
   label?: string
   isVisible: boolean
-  /** Called when the PTY process exits */
   onExit?: (id: string) => void
-  /** Called when shell integration reports a cwd change. */
+  onPtyIdChange?: (id: string, ptyId: string) => void
   onCwdChange?: (id: string, cwd: string) => void
-  /** Called when xterm receives an OSC 0/2 title change. */
   onTitleChange?: (id: string, title: string) => void
-  /** Called when the user sends selected terminal output to the composer. */
   onSendSelectionToChat?: (id: string, text: string) => void
 }
 
@@ -62,10 +61,7 @@ export function TerminalPane(props: Props) {
     }
   })
 
-  // Workbench context bridge: while this pane is the visible one, periodically
-  // publish its last lines as the terminal snippet for steering context. The
-  // interval only runs while visible, and a publish is skipped when the text
-  // has not changed, so a quiet terminal costs nothing.
+  // Publish visible terminal's last lines periodically when content changes.
   let lastPublished: string | null = null
   const publishSnapshot = (): void => {
     if (!term) return
@@ -98,22 +94,21 @@ export function TerminalPane(props: Props) {
 
   onSettled(() => {
     let disposed = false
+    let attachingPtyId: string | null = null
+    let detachedPtyId: string | null = null
     let onDataDisposable: { dispose: () => void } | null = null
     let onTitleDisposable: { dispose: () => void } | null = null
     let unsubData: (() => void) | null = null
     let unsubExit: (() => void) | null = null
-
-    const fontSize = TERMINAL_FONT_SIZE
     const nextTerm = new Terminal({
       theme: terminalThemeFor(getActiveColorScheme()),
       fontFamily: buildTerminalFontStack(''),
-      fontSize,
+      fontSize: TERMINAL_FONT_SIZE,
       lineHeight: 1.12,
       letterSpacing: 0,
       fontWeight: 400,
       fontWeightBold: 600,
       cursorStyle: 'block',
-
       cursorBlink: true,
       scrollback: 5000,
       customGlyphs: true,
@@ -177,46 +172,53 @@ export function TerminalPane(props: Props) {
       setTerminalReady(true)
 
       const { cols, rows } = nextTerm
-      window.openpi.pty
-        .create(props.cwd, cols, rows)
+      const ptyApi = window.openpi.pty
+      const initialPtyId = props.ptyId
+      attachingPtyId = initialPtyId && ptyApi.attach ? initialPtyId : null
+      let createdNew = !attachingPtyId
+      const connectPty =
+        initialPtyId && ptyApi.attach
+          ? ptyApi.attach(initialPtyId).catch((e: unknown) => {
+              if (!disposed && isPtyNotFoundError(e)) {
+                attachingPtyId = null
+                createdNew = true
+                return ptyApi.create(props.cwd, cols, rows)
+              }
+              throw e
+            })
+          : ptyApi.create(props.cwd, cols, rows)
+      connectPty
         .then((id) => {
+          attachingPtyId = null
           if (disposed) {
-            void window.openpi.pty.close(id)
+            if (!createdNew && ptyApi.detach) {
+              if (detachedPtyId !== id) ptyApi.detach(id)
+            } else void ptyApi.close(id)
             return
           }
           ptyId = id
-          window.openpi.pty.resize(id, nextTerm.cols, nextTerm.rows)
-
-          // Register xterm → PTY input listener after ptyId is set to avoid race
-          onDataDisposable = nextTerm.onData((data) => {
-            if (ptyId) window.openpi.pty.write(ptyId, data)
-          })
-
-          // Register PTY → xterm output listener after ptyId is set
-          unsubData = window.openpi.pty.onData(({ id: msgId, data }) => {
+          ptyApi.resize(id, nextTerm.cols, nextTerm.rows)
+          onDataDisposable = nextTerm.onData((data) => ptyId && ptyApi.write(ptyId, data))
+          unsubData = ptyApi.onData(({ id: msgId, data }) => {
             if (msgId !== ptyId) return
             const parsed = parseTerminalIntegrationData(data)
             if (parsed.cwd) props.onCwdChange?.(props.id, parsed.cwd)
             if (parsed.data) nextTerm.write(parsed.data)
           })
-
-          unsubExit = window.openpi.pty.onExit(({ id: msgId }) => {
-            if (msgId === ptyId) {
-              nextTerm.write('\r\n[Process exited]\r\n')
-              ptyId = null
-              props.onExit?.(props.id)
-            }
+          unsubExit = ptyApi.onExit(({ id: msgId }) => {
+            if (msgId !== ptyId) return
+            nextTerm.write('\r\n[Process exited]\r\n')
+            ptyId = null
+            props.onExit?.(props.id)
           })
+          if (ptyApi.detach) props.onPtyIdChange?.(props.id, id)
         })
         .catch((err: unknown) => {
-          if (!disposed) {
-            nextTerm.write(`\r\n[Failed to create terminal: ${String(err)}]\r\n`)
-          }
+          attachingPtyId = null
+          if (!disposed) nextTerm.write(`\r\n[Failed to open terminal: ${String(err)}]\r\n`)
         })
     }
-
     void startTerminal()
-
     return () => {
       disposed = true
       onDataDisposable?.dispose()
@@ -226,7 +228,11 @@ export function TerminalPane(props: Props) {
       clearActiveTerminalSelection(props.id)
       unsubData?.()
       unsubExit?.()
-      if (ptyId) void window.openpi.pty.close(ptyId)
+      const detachTarget = ptyId ?? attachingPtyId
+      if (window.openpi.pty.detach && detachTarget) {
+        detachedPtyId = detachTarget
+        window.openpi.pty.detach(detachTarget)
+      } else if (ptyId) void window.openpi.pty.close(ptyId)
       ptyId = null
       webglAddon?.dispose()
       nextTerm.dispose()
@@ -250,9 +256,7 @@ export function TerminalPane(props: Props) {
       try {
         fitAddon.fit()
         if (ptyId) window.openpi.pty.resize(ptyId, term.cols, term.rows)
-      } catch {
-        // ignore transient resize failures while the terminal is hidden.
-      }
+      } catch {}
     }
   })
 
@@ -263,21 +267,14 @@ export function TerminalPane(props: Props) {
       if (!fitAddon || !term || !containerRef.offsetWidth || !containerRef.offsetHeight) return
       try {
         fitAddon.fit()
-        if (ptyId) {
-          window.openpi.pty.resize(ptyId, term.cols, term.rows)
-        }
-      } catch {
-        // ignore transient fit failures while the panel is animating or hidden.
-      }
+        if (ptyId) window.openpi.pty.resize(ptyId, term.cols, term.rows)
+      } catch {}
     }
-
     const animationFrame = requestAnimationFrame(fit)
     const timer = setTimeout(fit, 80)
     const observer = new ResizeObserver(fit)
     observer.observe(containerRef)
-
     if (containerRef.parentElement) observer.observe(containerRef.parentElement)
-
     return () => {
       cancelAnimationFrame(animationFrame)
       clearTimeout(timer)

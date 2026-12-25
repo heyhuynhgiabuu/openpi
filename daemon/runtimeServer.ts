@@ -225,6 +225,7 @@ export async function startDaemonHttpServer(
       reviewSeenStore: options.reviewSeenStore,
       onReviewSeenChanged: (snap: unknown) => options.hub.broadcastReviewSeenChanged(snap),
       extraRpcMethods: [
+        ...interactive.rpcMethods,
         ...sideQuestion.methods,
         ...providerOAuth.methods,
         ...mcpOAuth.methods,
@@ -278,10 +279,7 @@ export async function startDaemonHttpServer(
         serveArtifact: artifactStore
           ? (id, response) =>
               serveAuthorizedArtifactRequest(
-                {
-                  artifactStore,
-                  isAuthorizedConversation: isAuthorizedActiveConv,
-                },
+                { artifactStore, isAuthorizedConversation: isAuthorizedActiveConv },
                 id,
                 response
               )

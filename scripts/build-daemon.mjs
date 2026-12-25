@@ -30,6 +30,22 @@ const forbidHeavyCliImportsPlugin = {
   },
 }
 
+const forbidSqliteAndPiPlugin = {
+  name: 'forbid-sqlite-and-pi',
+  setup(buildCtx) {
+    buildCtx.onResolve(
+      { filter: /^(?:node:sqlite|@earendil-works\/|simple-git(?:\/|$)|ws(?:\/|$))/ },
+      (args) => ({
+        errors: [
+          {
+            text: `Forbidden import "${args.path}" reached from pty-host bundle (imported by ${args.importer})`,
+          },
+        ],
+      })
+    )
+  },
+}
+
 await build({
   entryPoints: ['daemon/cli.ts'],
   outfile: 'out/daemon/index.js',
@@ -72,8 +88,25 @@ await build({
   external: ['node:sqlite'],
 })
 
+await build({
+  entryPoints: ['daemon/ptyHostEntry.ts'],
+  outfile: 'out/pty-host/index.js',
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'esm',
+  sourcemap: true,
+  banner: {
+    js: "import { createRequire as __cocaPtyRequire } from 'node:module'; const require = __cocaPtyRequire(import.meta.url);",
+  },
+  plugins: [forbidElectronPlugin, forbidSqliteAndPiPlugin],
+  external: ['@lydell/node-pty'],
+})
+
 if (process.platform !== 'win32') {
   fs.chmodSync('out/cli/index.js', 0o755)
 }
 
-console.log('Built standalone daemon bundle: out/daemon/index.js and thin CLI: out/cli/index.js')
+console.log(
+  'Built standalone daemon bundle: out/daemon/index.js, thin CLI: out/cli/index.js, and pty-host: out/pty-host/index.js'
+)

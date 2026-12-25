@@ -16,14 +16,15 @@ import { TerminalSelectionAction } from './TerminalSelectionAction'
 import {
   applyTerminalCwdChange,
   applyTerminalTitleChange,
-  terminalLabel,
+  clampTerminalHeight,
+  createTerminalTab,
+  DEFAULT_TERMINAL_HEIGHT,
+  dropMismatchedWorkspaceTabs,
+  restoreWorkspaceTerminals,
+  setTerminalTabPtyId,
+  TERMINAL_HEIGHT_PREF_KEY,
   type TermTab,
 } from './terminalTabs'
-
-const DEFAULT_HEIGHT = 260
-const MIN_HEIGHT = 120
-const MAX_HEIGHT = 800
-const PREF_KEY = 'terminalHeight'
 
 interface Props {
   cwd: string
@@ -36,39 +37,37 @@ interface Props {
 export function TerminalPanel(props: Props) {
   const [activeTab, setActiveTab] = createSignal<'output' | string>('output')
   const [termTabs, setTermTabs] = createSignal<TermTab[]>([])
-  const [height, setHeight] = createSignal(DEFAULT_HEIGHT)
+  const [height, setHeight] = createSignal(DEFAULT_TERMINAL_HEIGHT)
   const [renamingTabId, setRenamingTabId] = createSignal<string | null>(null)
   const [renameValue, setRenameValue] = createSignal('')
   let dragState: { startY: number; startHeight: number } | null = null
   let tabCount = 0
   let lastTerminalRequest = 0
+  let restoreGen = 0
+  let restoringCwd: string | null = null
+  let disposed = false
   let renameInputRef: HTMLInputElement | undefined
 
   onSettled(() => {
-    void window.openpi.getPref(PREF_KEY).then((v) => {
-      if (v) {
-        const n = Number.parseInt(v, 10)
-        if (!Number.isNaN(n)) setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, n)))
-      }
+    void window.openpi.getPref(TERMINAL_HEIGHT_PREF_KEY).then((v) => {
+      const n = v ? Number.parseInt(v, 10) : Number.NaN
+      if (!Number.isNaN(n)) setHeight(clampTerminalHeight(n))
     })
-
     const onMove = (e: MouseEvent) => {
-      if (!dragState) return
-      const dy = dragState.startY - e.clientY
-      setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, dragState.startHeight + dy)))
+      if (dragState)
+        setHeight(clampTerminalHeight(dragState.startHeight + dragState.startY - e.clientY))
     }
-
     const onUp = (e: MouseEvent) => {
       if (!dragState) return
-      const dy = dragState.startY - e.clientY
-      const newH = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, dragState.startHeight + dy))
+      const next = clampTerminalHeight(dragState.startHeight + dragState.startY - e.clientY)
       dragState = null
-      void window.openpi.setPref(PREF_KEY, String(newH))
+      void window.openpi.setPref(TERMINAL_HEIGHT_PREF_KEY, String(next))
     }
 
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
     return () => {
+      disposed = true
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
@@ -78,52 +77,52 @@ export function TerminalPanel(props: Props) {
     e.preventDefault()
     dragState = { startY: e.clientY, startHeight: height() }
   }
-
   const terminalIds = () => termTabs().map((tab) => tab.id)
   const terminalById = (id: string) => termTabs().find((tab) => tab.id === id)
-
   const addTerminal = () => {
-    tabCount += 1
-    const id = `term-${tabCount}`
-    const cwd = props.cwd
-    const isRemote = isRemoteWorkspaceKey(cwd)
-    setTermTabs((prev) => [...prev, { id, cwd, isRemote, label: terminalLabel(cwd, isRemote) }])
-    setActiveTab(id)
+    const tab = createTerminalTab(props.cwd, () => `term-${++tabCount}`)
+    setTermTabs((prev) => [...prev, tab])
+    setActiveTab(tab.id)
   }
-
   createTrackedEffect(() => {
-    const isRemote = isRemoteWorkspaceKey(props.cwd)
-    const removed = untrack(termTabs).filter((t) => Boolean(t.isRemote) !== isRemote)
-    if (removed.length === 0) return
-    const removedIds = new Set(removed.map((t) => t.id))
-    setTermTabs((prev) => prev.filter((t) => !removedIds.has(t.id)))
+    const { kept, removedIds } = dropMismatchedWorkspaceTabs(untrack(termTabs), props.cwd)
+    if (removedIds.size === 0) return
+    setTermTabs(kept)
     if (removedIds.has(untrack(activeTab))) setActiveTab('output')
   })
-
-  // Showing the panel never stacks shells: it starts one only when there is none,
-  // and only an explicit New Terminal request adds another.
+  // Showing the panel restores surviving local shells once or starts one if none exist.
   createTrackedEffect(() => {
-    const req = props.newTerminalRequest
-    const isOpen = props.isOpen
-    if (req > lastTerminalRequest) {
-      lastTerminalRequest = req
-      addTerminal()
-      return
+    if (props.newTerminalRequest > lastTerminalRequest) {
+      lastTerminalRequest = props.newTerminalRequest
+      return addTerminal()
     }
-    if (isOpen && untrack(termTabs).length === 0) addTerminal()
+    if (!props.isOpen || untrack(termTabs).length > 0) return
+    const listFn = window.openpi.pty.list
+    if (isRemoteWorkspaceKey(props.cwd) || !listFn) return addTerminal()
+    const cwd = props.cwd
+    if (restoringCwd === cwd) return
+    const gen = ++restoreGen
+    restoringCwd = cwd
+    void restoreWorkspaceTerminals(cwd, listFn, () => `term-${++tabCount}`)
+      .then((tabs) => {
+        if (gen !== restoreGen) return
+        restoringCwd = null
+        if (disposed || untrack(termTabs).length > 0 || props.cwd !== cwd) return
+        if (tabs.length === 0) return addTerminal()
+        setTermTabs(tabs)
+        setActiveTab(tabs[0]?.id ?? 'output')
+      })
+      .catch(() => {
+        if (gen === restoreGen) restoringCwd = null
+      })
   })
 
-  const onTerminalExit = (id: string) => {
+  const onTerminalExit = (id: string) =>
     setTermTabs((prev) => prev.map((t) => (t.id === id ? { ...t, exited: true } : t)))
-  }
-
-  const onTerminalCwdChange = (id: string, cwd: string) => {
+  const onTerminalCwdChange = (id: string, cwd: string) =>
     setTermTabs((prev) => applyTerminalCwdChange(prev, id, cwd))
-  }
-
-  const onTerminalTitleChange = (id: string, title: string) => {
+  const onTerminalTitleChange = (id: string, title: string) =>
     setTermTabs((prev) => applyTerminalTitleChange(prev, id, title))
-  }
 
   const _startRename = (tab: TermTab) => {
     setRenamingTabId(tab.id)
@@ -133,18 +132,19 @@ export function TerminalPanel(props: Props) {
       renameInputRef?.select()
     })
   }
-
   const _commitRename = () => {
     const id = renamingTabId()
     const label = renameValue().trim()
-    if (id && label) {
-      setTermTabs((prev) => prev.map((t) => (t.id === id ? { ...t, label, renamed: true } : t)))
-    }
+    if (id && label)
+      setTermTabs((p) => p.map((t) => (t.id === id ? { ...t, label, renamed: true } : t)))
     setRenamingTabId(null)
     setRenameValue('')
   }
-
+  const onPtyIdChange = (id: string, ptyId: string) =>
+    setTermTabs((prev) => setTerminalTabPtyId(prev, id, ptyId))
   const closeTerminal = (id: string) => {
+    const tab = terminalById(id)
+    if (tab?.ptyId) void window.openpi.pty.close(tab.ptyId)
     clearActiveTerminalSelection(id)
     setTermTabs((prev) => prev.filter((t) => t.id !== id))
     if (activeTab() === id) setActiveTab('output')
@@ -205,9 +205,7 @@ export function TerminalPanel(props: Props) {
                     }
                   >
                     <input
-                      ref={(el) => {
-                        renameInputRef = el
-                      }}
+                      ref={(el) => (renameInputRef = el)}
                       class="terminal-tab-rename-input"
                       value={renameValue()}
                       onInput={(e) => setRenameValue(e.currentTarget.value)}
@@ -276,16 +274,20 @@ export function TerminalPanel(props: Props) {
                   class="terminal-pane-slot"
                   style={{ display: activeTab() === id ? 'flex' : 'none' }}
                 >
-                  <TerminalPane
-                    id={id}
-                    cwd={tab()?.cwd ?? props.cwd}
-                    label={tab()?.label}
-                    isVisible={isVisible()}
-                    onExit={onTerminalExit}
-                    onCwdChange={onTerminalCwdChange}
-                    onTitleChange={onTerminalTitleChange}
-                    onSendSelectionToChat={sendSelectionToChat}
-                  />
+                  <Show when={isVisible() || !tab()?.ptyId || tab()?.exited}>
+                    <TerminalPane
+                      id={id}
+                      ptyId={tab()?.ptyId}
+                      cwd={tab()?.cwd ?? props.cwd}
+                      label={tab()?.label}
+                      isVisible={isVisible()}
+                      onExit={onTerminalExit}
+                      onPtyIdChange={onPtyIdChange}
+                      onCwdChange={onTerminalCwdChange}
+                      onTitleChange={onTerminalTitleChange}
+                      onSendSelectionToChat={sendSelectionToChat}
+                    />
+                  </Show>
                 </div>
               )
             }}

@@ -3,7 +3,9 @@ import type { DaemonClient } from '../src/lib/daemon/daemonClient'
 export const STUB_DAEMON_TICKET_METHODS: Pick<
   DaemonClient,
   | 'requestPtyTicket'
+  | 'requestPtyAttachTicket'
   | 'buildPtyWsUrl'
+  | 'buildPtyAttachWsUrl'
   | 'requestUploadTicket'
   | 'uploadTicketBytes'
   | 'requestJsonTicket'
@@ -15,7 +17,17 @@ export const STUB_DAEMON_TICKET_METHODS: Pick<
     expiresAt: Date.now() + 30_000,
     ttlSeconds: 30,
   }),
+  requestPtyAttachTicket: async (ptyId) => ({
+    ok: true,
+    ticket: 'stub-pty-attach-ticket-0123456789',
+    expiresAt: Date.now() + 30_000,
+    ttlSeconds: 30,
+    ptyId,
+    wsPath: `/api/v1/pty/${encodeURIComponent(ptyId)}/attach`,
+  }),
   buildPtyWsUrl: (ticket) => `ws://127.0.0.1:8788/api/pty/ws?ticket=${ticket}`,
+  buildPtyAttachWsUrl: (ptyId, ticket) =>
+    `ws://127.0.0.1:8788/api/v1/pty/${encodeURIComponent(ptyId)}/attach?ticket=${ticket}`,
   requestUploadTicket: async (_input) => ({
     ok: true,
     ticket: 'stub-upload-ticket-0123456789abcd',

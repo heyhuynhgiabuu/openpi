@@ -54,6 +54,7 @@ describe('serviceFiles', () => {
       const plist = renderLaunchdPlist(spec)
       expect(plist).toContain(`<string>${LAUNCHD_LABEL}</string>`)
       expect(plist).toContain('<key>SuccessfulExit</key>\n\t\t<false/>')
+      expect(plist).toContain('<key>AbandonProcessGroup</key>\n\t<true/>')
       expect(plist).toContain('<key>Umask</key>\n\t<integer>63</integer>')
       expect(plist).toContain('<string>--data-dir</string>')
       expect(plist).toContain('&amp; repo&apos;s 100%')
@@ -68,6 +69,7 @@ describe('serviceFiles', () => {
       expect(serviceMatchesRepo('darwin', plist, spec.repoRoot)).toBe(true)
 
       const unit = renderSystemdUnit(spec)
+      expect(unit).toContain('KillMode=process')
       expect(unit).toContain('Restart=on-failure')
       expect(unit).toContain('UMask=0077')
       expect(unit).toContain('Environment="PATH=/usr/local/bin:/opt/bin:/usr/bin"')

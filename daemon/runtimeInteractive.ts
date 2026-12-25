@@ -14,20 +14,26 @@ import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
 import { isBlockedAttachmentFile } from './attachmentMime'
 import { handleAttachmentPutStream } from './attachmentHttp'
 import { ConversationAttachmentStore } from './attachmentStore'
+import { createDetachedPtyBroker } from './ptyHostClient'
+import { ptyIdSchema, type PtyBroker } from './ptyHostProtocol'
 import { PtyWsServer } from './ptyWs'
 import { resolveAuthorizedCwd, resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
-import { RpcError } from './rpc/types'
+import { buildPtyRpcMethods } from './rpc/ptyMethods'
+import { RpcError, type RpcMethodSpec } from './rpc/types'
 import { handleUploadPutStream } from './uploadHttp'
 import { DaemonUploadStore } from './uploadStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
 
-const ptyTicketSchema = z
-  .object({
-    cwd: z.string().min(1),
-    cols: z.number().int().min(1).max(500),
-    rows: z.number().int().min(1).max(500),
-  })
-  .strict()
+const ptyTicketSchema = z.union([
+  z
+    .object({
+      cwd: z.string().min(1),
+      cols: z.number().int().min(1).max(500),
+      rows: z.number().int().min(1).max(500),
+    })
+    .strict(),
+  z.object({ ptyId: ptyIdSchema }).strict(),
+])
 
 const uploadTicketSchema = z
   .object({
@@ -45,6 +51,7 @@ export interface InteractiveDaemonOptions {
   readonly attachmentStore?: ConversationAttachmentStore
   readonly getDb: () => SqliteDatabase | undefined
   readonly isControlEnabled: () => boolean
+  readonly ptyBroker?: PtyBroker
   readonly trustProxy?: boolean
   readonly allowedOrigins?: readonly string[]
   readonly socketPath?: string
@@ -52,6 +59,8 @@ export interface InteractiveDaemonOptions {
 
 export interface InteractiveDaemonHandles {
   readonly ptyWs: PtyWsServer
+  readonly ptyBroker: PtyBroker
+  readonly rpcMethods: ReadonlyArray<[string, RpcMethodSpec]>
   readonly uploads: DaemonUploadStore
   readonly attachments: ConversationAttachmentStore
   readonly ticketRoutes: RemoteTicketRouteOptions
@@ -103,49 +112,61 @@ export function createInteractiveDaemonHandles(
     isRemoteWorkspaceKey(
       options.sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`)
     )
+  const ptyBroker =
+    options.ptyBroker ??
+    createDetachedPtyBroker({
+      dataDir: options.dataDir,
+      allowLocalFallback: Boolean(process.env.VITEST),
+    })
   const ptyWs = new PtyWsServer({
     isControlEnabled: options.isControlEnabled,
     isDeviceActive,
     canDeviceMutate,
+    broker: ptyBroker,
     authorizeCwd: (cwd) => resolveAuthorizedCwdOrNull(cwdDeps(), cwd),
     trustProxy: options.trustProxy,
     allowedOrigins: options.allowedOrigins,
     socketPath: options.socketPath,
   })
+  const rpcMethods = buildPtyRpcMethods({
+    getCwdDeps: cwdDeps,
+    broker: ptyBroker,
+  })
 
   const checkTicketDeviceAccess = async (
     deviceId: number
   ): Promise<{ status: number; body: unknown } | null> => {
-    if (!options.isControlEnabled()) {
-      return { status: 403, body: { error: 'control_disabled' } }
-    }
+    if (!options.isControlEnabled()) return { status: 403, body: { error: 'control_disabled' } }
     const role = await options.auth.getDeviceRole(deviceId).catch(() => null)
     if (!role) return { status: 401, body: { error: 'unauthorized' } }
     if (role === 'viewer') return { status: 403, body: { error: 'insufficient_role' } }
-    if (!options.isControlEnabled()) {
-      return { status: 403, body: { error: 'control_disabled' } }
-    }
-    return null
+    return options.isControlEnabled() ? null : { status: 403, body: { error: 'control_disabled' } }
   }
 
   const ticketRoutes: RemoteTicketRouteOptions = {
     async mintPtyTicket(deviceId, rawBody) {
-      if (!options.isControlEnabled()) {
-        return { status: 403, body: { error: 'control_disabled' } }
-      }
+      if (!options.isControlEnabled()) return { status: 403, body: { error: 'control_disabled' } }
       const parsed = ptyTicketSchema.safeParse(rawBody)
-      if (!parsed.success) {
-        return { status: 400, body: { error: 'invalid_request' } }
-      }
+      if (!parsed.success) return { status: 400, body: { error: 'invalid_request' } }
       try {
-        const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
         const denied = await checkTicketDeviceAccess(deviceId)
         if (denied) return denied
-        const minted = ptyWs.mintTicket(deviceId, {
-          cwd: authz.cwd,
-          cols: parsed.data.cols,
-          rows: parsed.data.rows,
-        })
+        if ('ptyId' in parsed.data) {
+          const reqPtyId = parsed.data.ptyId
+          const found = (await ptyBroker.list()).find((item) => item.id === reqPtyId)
+          if (!found) return { status: 404, body: { error: 'pty_not_found' } }
+          const authz = await resolveAuthorizedCwd(cwdDeps(), found.cwd)
+          const minted = ptyWs.mintTicket(deviceId, {
+            mode: 'attach',
+            ptyId: found.id,
+            cwd: authz.cwd,
+          })
+          const wsPath = `/api/v1/pty/${encodeURIComponent(found.id)}/attach`
+          return { status: 200, body: { ok: true, ...minted, ptyId: found.id, wsPath } }
+        }
+        const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
+        const { cols, rows } = parsed.data
+        const minted = ptyWs.mintTicket(deviceId, { mode: 'spawn', cwd: authz.cwd, cols, rows })
         return { status: 200, body: { ok: true, ...minted } }
       } catch (err) {
         return errorResponse(err)
@@ -153,13 +174,9 @@ export function createInteractiveDaemonHandles(
     },
 
     async mintUploadTicket(deviceId, rawBody) {
-      if (!options.isControlEnabled()) {
-        return { status: 403, body: { error: 'control_disabled' } }
-      }
+      if (!options.isControlEnabled()) return { status: 403, body: { error: 'control_disabled' } }
       const parsed = uploadTicketSchema.safeParse(rawBody)
-      if (!parsed.success) {
-        return { status: 400, body: { error: 'invalid_request' } }
-      }
+      if (!parsed.success) return { status: 400, body: { error: 'invalid_request' } }
       try {
         const authz = await resolveAuthorizedCwd(cwdDeps(), parsed.data.cwd)
         const denied = await checkTicketDeviceAccess(deviceId)
@@ -197,13 +214,9 @@ export function createInteractiveDaemonHandles(
     },
 
     async mintAttachmentTicket(deviceId, rawBody) {
-      if (!options.isControlEnabled()) {
-        return { status: 403, body: { error: 'control_disabled' } }
-      }
+      if (!options.isControlEnabled()) return { status: 403, body: { error: 'control_disabled' } }
       const parsed = attachmentTicketRequestSchema.safeParse(rawBody)
-      if (!parsed.success) {
-        return { status: 400, body: { error: 'invalid_request' } }
-      }
+      if (!parsed.success) return { status: 400, body: { error: 'invalid_request' } }
       if (!isAuthorizedConv(parsed.data.conversationId)) {
         return { status: 404, body: { error: 'not_found' } }
       }
@@ -252,6 +265,8 @@ export function createInteractiveDaemonHandles(
 
   return {
     ptyWs,
+    ptyBroker,
+    rpcMethods,
     uploads,
     attachments,
     ticketRoutes,
@@ -264,6 +279,7 @@ export function createInteractiveDaemonHandles(
     },
     closeAll: () => {
       ptyWs.closeAll()
+      void ptyBroker.disconnect().catch(() => undefined)
       uploads.clear()
       attachments.closeAll()
     },

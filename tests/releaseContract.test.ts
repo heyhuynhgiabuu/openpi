@@ -26,7 +26,7 @@ describe('release artifact contract', () => {
 
   it('packages distinct OS-qualified daemon and web tarballs for every target architecture', () => {
     expect(releaseWorkflow).toContain('coca-${VERSION}-${{ matrix.artifactTarget }}.tar.gz')
-    expect(releaseWorkflow).toContain('cp -R out/cli out/daemon out/renderer')
+    expect(releaseWorkflow).toContain('cp -R out/cli out/daemon out/pty-host out/renderer')
     expect(releaseWorkflow).toContain('npm ci --omit=dev --ignore-scripts')
     expect(releaseWorkflow).toContain('node "$STAGE_DIR/out/daemon/index.js" --help')
     const expectedTargets = [
