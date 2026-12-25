@@ -175,8 +175,20 @@ export class PushStore {
       `select s.id, s.device_id, s.endpoint, s.p256dh, s.auth, s.created_at, s.last_used_at, s.last_error
        from push_subscriptions s
        join remote_devices d on d.id = s.device_id
-       where d.revoked_at is null and d.role != 'viewer'
+       where d.revoked_at is null and d.role in ('owner', 'operator')
        order by s.last_used_at desc`
+    )
+    return rows.map(mapSubRow)
+  }
+
+  async listForDevice(deviceId: number): Promise<PushSubscriptionRecord[]> {
+    const rows = await this.db.all<RawSubRow>(
+      `select s.id, s.device_id, s.endpoint, s.p256dh, s.auth, s.created_at, s.last_used_at, s.last_error
+       from push_subscriptions s
+       join remote_devices d on d.id = s.device_id
+       where s.device_id = ? and d.revoked_at is null and d.role in ('owner', 'operator')
+       order by s.last_used_at desc`,
+      deviceId
     )
     return rows.map(mapSubRow)
   }

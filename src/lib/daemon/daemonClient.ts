@@ -79,7 +79,8 @@ export interface DaemonClient extends DaemonTicketMethods {
   rpc<T = unknown>(
     method: string,
     params?: Record<string, unknown>,
-    schema?: z.ZodType<T, z.ZodTypeDef, unknown>
+    schema?: z.ZodType<T, z.ZodTypeDef, unknown>,
+    rpcOptions?: { readonly keepalive?: boolean }
   ): Promise<T>
   openEventsStream(
     options: DaemonStreamHandlers & {
@@ -221,13 +222,15 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
     async rpc<T = unknown>(
       method: string,
       params: Record<string, unknown> = {},
-      schema?: z.ZodType<T, z.ZodTypeDef, unknown>
+      schema?: z.ZodType<T, z.ZodTypeDef, unknown>,
+      rpcOptions?: { readonly keepalive?: boolean }
     ): Promise<T> {
       const response = await fetchFn(`${baseUrl}/api/rpc/${encodeURIComponent(method)}`, {
         method: 'POST',
         headers: authHeaders(true),
         body: JSON.stringify(params),
         redirect: 'manual',
+        keepalive: rpcOptions?.keepalive,
       })
       await checkAuthFailure(response)
       if (!response.ok) {

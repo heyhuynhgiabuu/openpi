@@ -10,7 +10,16 @@ export const pushStatusSchema = z.object({
 
 export type WebPushStatus = z.infer<typeof pushStatusSchema>
 
-const PRESENCE_HEARTBEAT_MS = 45_000
+export const pushTestResultSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  lastError: z.string().nullable(),
+})
+
+export type WebPushTestResult = z.infer<typeof pushTestResultSchema>
+
+const PRESENCE_HEARTBEAT_MS = 20_000
+const IDLE_SUPPRESS_MS = 60_000
 
 let activeClient: DaemonClient | null = null
 
@@ -55,6 +64,10 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
 
 export async function getWebPushStatus(client: DaemonClient): Promise<WebPushStatus> {
   return client.rpc('push.status', {}, pushStatusSchema)
+}
+
+export async function sendTestWebPush(client: DaemonClient): Promise<WebPushTestResult> {
+  return client.rpc('push.test', {}, pushTestResultSchema)
 }
 
 /**
@@ -151,13 +164,25 @@ export function startPushPresence(client: DaemonClient): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => undefined
   const clientId = makeClientId()
   let stopped = false
+  let lastActivityAt = Date.now()
 
   const send = (visible: boolean, focused: boolean): void => {
     if (stopped) return
-    void client.rpc('push.presence', { clientId, visible, focused }).catch(() => undefined)
+    void client
+      .rpc('push.presence', { clientId, visible, focused }, undefined, { keepalive: true })
+      .catch(() => undefined)
   }
   const syncNow = (): void => {
-    send(document.visibilityState === 'visible', document.hasFocus())
+    const visible = document.visibilityState === 'visible'
+    const activeRecently = Date.now() - lastActivityAt < IDLE_SUPPRESS_MS
+    send(visible, visible && document.hasFocus() && activeRecently)
+  }
+  const onActivity = (): void => {
+    lastActivityAt = Date.now()
+  }
+  const onFocus = (): void => {
+    lastActivityAt = Date.now()
+    syncNow()
   }
   const onPageHide = (): void => {
     send(false, false)
@@ -165,9 +190,12 @@ export function startPushPresence(client: DaemonClient): () => void {
 
   syncNow()
   document.addEventListener('visibilitychange', syncNow)
-  window.addEventListener('focus', syncNow)
+  window.addEventListener('focus', onFocus)
   window.addEventListener('blur', syncNow)
   window.addEventListener('pagehide', onPageHide)
+  window.addEventListener('pointerdown', onActivity, { passive: true })
+  window.addEventListener('keydown', onActivity, { passive: true })
+  window.addEventListener('touchstart', onActivity, { passive: true })
   const timer = window.setInterval(() => {
     if (document.visibilityState === 'visible') syncNow()
   }, PRESENCE_HEARTBEAT_MS)
@@ -176,11 +204,16 @@ export function startPushPresence(client: DaemonClient): () => void {
     stopped = true
     window.clearInterval(timer)
     document.removeEventListener('visibilitychange', syncNow)
-    window.removeEventListener('focus', syncNow)
+    window.removeEventListener('focus', onFocus)
     window.removeEventListener('blur', syncNow)
     window.removeEventListener('pagehide', onPageHide)
+    window.removeEventListener('pointerdown', onActivity)
+    window.removeEventListener('keydown', onActivity)
+    window.removeEventListener('touchstart', onActivity)
     void client
-      .rpc('push.presence', { clientId, visible: false, focused: false })
+      .rpc('push.presence', { clientId, visible: false, focused: false }, undefined, {
+        keepalive: true,
+      })
       .catch(() => undefined)
   }
 }

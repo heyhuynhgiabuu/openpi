@@ -103,7 +103,16 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
       await vi.advanceTimersByTimeAsync(7_000)
       expect(sent).toHaveLength(2)
 
-      // Active owner tab suppresses push.
+      // Visible-but-unfocused Mac window does NOT suppress push; visible+focused DOES suppress.
+      service.updatePresence({
+        deviceId: ownerId,
+        role: 'owner',
+        clientId: 'tab-1',
+        visible: true,
+        focused: false,
+      })
+      expect(service.hasActiveForegroundClient()).toBe(false)
+
       service.updatePresence({
         deviceId: ownerId,
         role: 'owner',
@@ -120,6 +129,11 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
       })
       await vi.advanceTimersByTimeAsync(7_000)
       expect(sent).toHaveLength(2)
+
+      // Manual push.test bypasses focus suppression and sends directly to the device.
+      const testRes = await service.sendTestPush(ownerId)
+      expect(testRes).toEqual({ sent: 1, failed: 0, lastError: null })
+      expect(sent).toHaveLength(3)
 
       // Clear owner presence; `needs_input` & `aborted` are skipped (no double-push), `finished` fires & prunes 410.
       service.updatePresence({
@@ -148,7 +162,7 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
         createdAt: '2026-12-25T00:00:00Z',
       })
       await vi.advanceTimersByTimeAsync(7_000)
-      expect(sent).toHaveLength(2)
+      expect(sent).toHaveLength(3)
 
       nextResult = { ok: false, gone: true, status: 410, error: 'HTTP 410' }
       service.scheduleInboxPush({
@@ -161,7 +175,7 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
         createdAt: '2026-12-25T00:00:00Z',
       })
       await vi.advanceTimersByTimeAsync(7_000)
-      expect(sent).toHaveLength(3)
+      expect(sent).toHaveLength(4)
       expect(await store.countForDevice(ownerId)).toBe(0)
 
       pending = false

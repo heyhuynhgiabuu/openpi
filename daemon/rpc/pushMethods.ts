@@ -162,5 +162,32 @@ export function buildPushRpcMethods(deps: PushRpcDeps): ReadonlyArray<[string, R
         },
       }),
     ],
+    [
+      'push.test',
+      defineRpcMethod({
+        access: 'gate',
+        maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
+        schema: emptyObjectSchema,
+        handler: async (_input, context) => {
+          const vapid = await deps.store.getOrCreateVapidKeys()
+          if (!vapid) {
+            throw new RpcError(
+              503,
+              'push_unavailable',
+              'Web Push is unavailable because daemon credential encryption is locked.'
+            )
+          }
+          const count = await deps.store.countForDevice(context.deviceId)
+          if (count === 0) {
+            throw new RpcError(
+              404,
+              'no_push_subscription',
+              'No push subscription is registered for this device.'
+            )
+          }
+          return deps.service.sendTestPush(context.deviceId)
+        },
+      }),
+    ],
   ]
 }

@@ -40,6 +40,7 @@ describe('Web Push HTTP RPC role isolation & validation', () => {
       store,
       vapidSubject: 'https://coca.hbuu.tech',
       isGatePending: () => true,
+      sendFn: async () => ({ ok: true, status: 201 }),
     })
     const rpc = createRpcDispatcher({
       methods: new Map(buildPushRpcMethods({ store, service })),
@@ -146,6 +147,29 @@ describe('Web Push HTTP RPC role isolation & validation', () => {
       expect(JSON.parse(oStatus.text)).toMatchObject({
         ok: true,
         data: { supported: true, subscribed: true, subscriptionCount: 1 },
+      })
+
+      // Viewer cannot call push.test (403); owner can call push.test even with controlEnabled=false.
+      const vTest = await sendRaw(
+        server.port,
+        'POST',
+        '/api/rpc/push.test',
+        hdr(viewerPair.deviceToken),
+        '{}'
+      )
+      expect(vTest.status).toBe(403)
+
+      const oTest = await sendRaw(
+        server.port,
+        'POST',
+        '/api/rpc/push.test',
+        hdr(ownerPair.deviceToken),
+        '{}'
+      )
+      expect(oTest.status).toBe(200)
+      expect(JSON.parse(oTest.text)).toEqual({
+        ok: true,
+        data: { sent: 1, failed: 0, lastError: null },
       })
     } finally {
       service.close()

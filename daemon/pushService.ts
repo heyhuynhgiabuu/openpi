@@ -8,10 +8,10 @@ import {
 import type { NotificationCapture } from '../server/session/notificationCapture'
 import { PREAPPLY_REVIEW_MARKER } from '../src/lib/extensionUiTypes'
 import type { ExtensionUiRequest } from '../src/lib/extensionUiTypes'
-import type { PushStore } from './pushStore'
+import type { PushStore, PushSubscriptionRecord } from './pushStore'
 
 export const PUSH_DELAY_MS = 7_000
-export const PRESENCE_TTL_MS = 120_000
+export const PRESENCE_TTL_MS = 45_000
 export const MAX_PRESENCE_TABS_PER_DEVICE = 8
 
 interface PresenceEntry {
@@ -103,7 +103,7 @@ export class PushService {
     })
   }
 
-  /** True when at least one active non-viewer tab is currently visible or focused. */
+  /** True when at least one active non-viewer tab is both visible and actively focused. */
   hasActiveForegroundClient(): boolean {
     const now = this.now()
     for (const [deviceId, tabs] of this.presence) {
@@ -113,7 +113,7 @@ export class PushService {
         continue
       }
       for (const entry of tabs.values()) {
-        if (entry.visible || entry.focused) return true
+        if (entry.visible && entry.focused) return true
       }
     }
     return false
@@ -181,6 +181,23 @@ export class PushService {
     this.inboxTimers.set(key, timer)
   }
 
+  async sendTestPush(
+    deviceId: number
+  ): Promise<{ sent: number; failed: number; lastError: string | null }> {
+    const vapidKeys = await this.store.getOrCreateVapidKeys()
+    if (!vapidKeys) {
+      return { sent: 0, failed: 0, lastError: 'Web Push VAPID key is unavailable.' }
+    }
+    const subs = await this.store.listForDevice(deviceId)
+    return this.deliverToSubscriptions(subs, {
+      kind: 'inbox',
+      tag: 'coca-test',
+      topic: 'coca-test',
+      ttlSeconds: 300,
+      urgency: 'high',
+    })
+  }
+
   async dispatchOpaque(params: {
     readonly kind: 'gate' | 'inbox'
     readonly tag: string
@@ -189,11 +206,27 @@ export class PushService {
     readonly urgency: PushUrgency
   }): Promise<void> {
     if (this.closed) return
-    const vapidKeys = await this.store.getOrCreateVapidKeys()
-    if (!vapidKeys) return
     const subs = await this.store.listDeliverableSubscriptions()
-    if (subs.length === 0) return
+    await this.deliverToSubscriptions(subs, params)
+  }
+
+  private async deliverToSubscriptions(
+    subs: readonly PushSubscriptionRecord[],
+    params: {
+      readonly kind: 'gate' | 'inbox'
+      readonly tag: string
+      readonly topic: string
+      readonly ttlSeconds: number
+      readonly urgency: PushUrgency
+    }
+  ): Promise<{ sent: number; failed: number; lastError: string | null }> {
+    if (this.closed || subs.length === 0) return { sent: 0, failed: 0, lastError: null }
+    const vapidKeys = await this.store.getOrCreateVapidKeys()
+    if (!vapidKeys) return { sent: 0, failed: 0, lastError: 'VAPID keys unavailable' }
     const payload = JSON.stringify({ kind: params.kind, tag: params.tag })
+    let sent = 0
+    let failed = 0
+    let lastError: string | null = null
     await Promise.all(
       subs.map(async (sub) => {
         const result = await this.sendFn({
@@ -208,9 +241,13 @@ export class PushService {
           topic: params.topic,
         })
         if (result.ok) {
+          sent += 1
           await this.store.markUsed(sub.id, this.now()).catch(() => undefined)
           return
         }
+        failed += 1
+        lastError = result.error
+        this.log?.('warn', `[push] delivery failed for device #${sub.deviceId}: ${result.error}`)
         if (result.gone) {
           await this.store.removeById(sub.id).catch(() => undefined)
           return
@@ -218,6 +255,7 @@ export class PushService {
         await this.store.markError(sub.id, result.error).catch(() => undefined)
       })
     )
+    return { sent, failed, lastError }
   }
 
   close(): void {

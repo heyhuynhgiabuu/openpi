@@ -9,6 +9,7 @@ import {
   getWebPushStatus,
   isBrowserPushSupported,
   isIosSafariNotStandalone,
+  sendTestWebPush,
   type WebPushStatus,
 } from '../../lib/daemon/webPush'
 import { PERMISSION_MODE_LIST } from '../../lib/permissionTypes'
@@ -34,6 +35,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
   const [pushStatus, setPushStatus] = createSignal<WebPushStatus | null>(null)
   const [pushBusy, setPushBusy] = createSignal(false)
   const [pushError, setPushError] = createSignal<string | null>(null)
+  const [pushTestNote, setPushTestNote] = createSignal<string | null>(null)
   const origin = () => (typeof window !== 'undefined' ? window.location.origin : '')
 
   createTrackedEffect(() => {
@@ -59,6 +61,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
     if (!client || pushBusy()) return
     setPushBusy(true)
     setPushError(null)
+    setPushTestNote(null)
     try {
       if (pushStatus()?.subscribed) {
         await disableWebPush(client)
@@ -68,6 +71,23 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       }
     } catch (err) {
       setPushError(err instanceof Error ? err.message : 'Failed to update push notifications.')
+    } finally {
+      setPushBusy(false)
+    }
+  }
+
+  const sendTestPush = async () => {
+    const client = getActiveWebPushClient()
+    if (!client || pushBusy()) return
+    setPushBusy(true)
+    setPushError(null)
+    setPushTestNote(null)
+    try {
+      const res = await sendTestWebPush(client)
+      if (res.sent > 0) setPushTestNote('Test notification sent.')
+      else setPushError(res.lastError ?? 'Push delivery failed.')
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : 'Failed to send test notification.')
     } finally {
       setPushBusy(false)
     }
@@ -157,6 +177,19 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
                       : 'Enable push alerts'}
                 </span>
               </button>
+              <Show when={pushStatus()?.subscribed}>
+                <button
+                  type="button"
+                  class="mobile-sheet-action"
+                  disabled={pushBusy()}
+                  onClick={() => void sendTestPush()}
+                >
+                  <span>Send test notification</span>
+                </button>
+              </Show>
+            </Show>
+            <Show when={pushTestNote()}>
+              {(note) => <div class="mobile-settings-muted">{note()}</div>}
             </Show>
             <Show when={pushError()}>
               {(err) => <div class="mobile-settings-muted">{err()}</div>}
