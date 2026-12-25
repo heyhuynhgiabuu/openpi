@@ -72,7 +72,7 @@ export function createRpcDispatcher(options: {
         return { status: 400, body: { error: 'invalid_request' } }
       }
       try {
-        const result = await spec.handler(decoded.data, context)
+        const result = await spec.handler(decoded.data, { ...context, role })
         if (spec.access !== 'read') {
           const cfSub = sanitizeCfSubject(context.cfSubject)
           const subSuffix = cfSub ? ` cf_sub=${cfSub}` : ''

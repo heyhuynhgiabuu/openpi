@@ -1,4 +1,4 @@
-import { createSignal, lazy, Loading, Match, Show, Switch } from 'solid-js'
+import { createSignal, lazy, Loading, Match, onSettled, Show, Switch } from 'solid-js'
 import type { AppSessionMemos } from '../../app/appSessionMemos'
 import type { createTopBarDerived } from '../../app/topBarDerived'
 import type { useAppModals } from '../../app/useAppModals'
@@ -63,6 +63,20 @@ export function MobileShell(props: MobileShellProps) {
   const [diffInitialPath, setDiffInitialPath] = createSignal<string | null>(null)
   const [selectedArtifactId, setSelectedArtifactId] = createSignal<string | null>(null)
   const { primaryTabs } = props.topBar
+
+  onSettled(() => {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined
+    if (!sw?.addEventListener) return
+    const onSwMessage = (event: MessageEvent) => {
+      const data: unknown = event.data
+      if (data && typeof data === 'object' && 'type' in data && data.type === 'coca:push-click') {
+        setSettingsOpen(false)
+        props.onSurfaceChange('inbox')
+      }
+    }
+    sw.addEventListener('message', onSwMessage)
+    return () => sw.removeEventListener('message', onSwMessage)
+  })
 
   const openSession = (path: string) => {
     primaryTabs.openOrActivateSession(path)

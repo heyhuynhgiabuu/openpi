@@ -58,6 +58,7 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   { method: 'GET', pattern: '/icon-192.png', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/icon-512.png', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/manifest.webmanifest', handler: 'web-asset', auth: 'none' },
+  { method: 'GET', pattern: '/sw.js', handler: 'web-asset', auth: 'none' },
   { method: 'GET', pattern: '/assets/:file', handler: 'web-asset', auth: 'none' },
   { method: 'POST', pattern: '/api/rpc/:method', handler: 'rpc', auth: 'bearer' },
   { method: 'POST', pattern: '/api/files/session', handler: 'file-session', auth: 'bearer' },

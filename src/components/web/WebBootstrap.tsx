@@ -9,6 +9,7 @@ import {
 import type { SseStatus } from '../../lib/daemon/sseStream'
 import { createWebOpenPiAdapter, type WebOpenPiAdapter } from '../../lib/daemon/webOpenPiAdapter'
 import { writeStoredActiveSession } from '../../lib/daemon/webOpenPiState'
+import { disableWebPush, registerWebPushClient, startPushPresence } from '../../lib/daemon/webPush'
 import { WebPairingGate } from './WebPairingGate'
 import { WebWorkspacePickerModal } from './WebWorkspacePickerModal'
 
@@ -45,6 +46,7 @@ export function WebBootstrap() {
   const [wsPickerOpen, setWsPickerOpen] = createSignal(false)
   let token = readStoredToken()
   let adapter: WebOpenPiAdapter | null = null
+  let stopPresence: (() => void) | null = null
   let resolvePicker: ((result: { cancelled: boolean; path?: string }) => void) | null = null
   let connectAttempt = 0
   let disposed = false
@@ -58,6 +60,9 @@ export function WebBootstrap() {
 
   const teardownAdapter = () => {
     closePicker({ cancelled: true })
+    stopPresence?.()
+    stopPresence = null
+    registerWebPushClient(null)
     adapter?.dispose()
     adapter = null
     registerWebUnpairHandler(null)
@@ -69,6 +74,16 @@ export function WebBootstrap() {
 
   const unpair = (message?: string) => {
     connectAttempt += 1
+    stopPresence?.()
+    stopPresence = null
+    const prevToken = token
+    if (prevToken) {
+      const cleanupClient = createDaemonClient({
+        baseUrl: client.baseUrl,
+        getToken: () => prevToken,
+      })
+      void disableWebPush(cleanupClient).catch(() => undefined)
+    }
     token = null
     writeStoredToken(null)
     writeStoredActiveSession(null)
@@ -118,8 +133,12 @@ export function WebBootstrap() {
       adapter = next
       window.openpi = next.api
       registerWebUnpairHandler(() => unpair())
+      registerWebPushClient(client)
       await next.bootstrap()
-      if (!disposed && attempt === connectAttempt && adapter === next) setPhase('ready')
+      if (!disposed && attempt === connectAttempt && adapter === next) {
+        stopPresence = startPushPresence(client)
+        setPhase('ready')
+      }
     } catch (err) {
       if (disposed || attempt !== connectAttempt) return
       if (err instanceof DaemonRpcError && err.code === 'cf_access_invalid') {

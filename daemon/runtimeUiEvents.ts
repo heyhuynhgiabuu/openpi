@@ -19,8 +19,15 @@ import type { SseHub } from '../server/remote/sse'
 import type { SidecarMessage } from '../server/pi/hostProtocol'
 import type { DurableMainHost } from '../server/session/durableMainTypes'
 
+export interface DaemonUiPushHooks {
+  onOpened(request: ExtensionUiRequest): void
+  onDismissed(id: string): void
+}
+
 export interface DaemonUiEventController {
   bindHub(hub: SseHub): void
+  bindPushHooks(hooks: DaemonUiPushHooks | null): void
+  isPending(id: string): boolean
   getPendingRequests(): ExtensionUiRequest[]
   handleRuntimeMessage(message: SidecarMessage, getHost: () => DurableMainHost | null): void
   resolveWebExtensionUi(
@@ -121,6 +128,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
   const settledIds = new Set<string>()
   const inFlight = new Set<string>()
   let hub: SseHub | null = null
+  let pushHooks: DaemonUiPushHooks | null = null
 
   const rememberSettled = (id: string): void => {
     settledIds.add(id)
@@ -136,6 +144,14 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
       hub = nextHub
     },
 
+    bindPushHooks(hooks) {
+      pushHooks = hooks
+    },
+
+    isPending(id) {
+      return pendingUi.has(id)
+    },
+
     getPendingRequests() {
       return [...pendingUi.values()]
     },
@@ -143,6 +159,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
     handleRuntimeMessage(message, getHost) {
       if (message.type === 'extension_ui_request') {
         pendingUi.set(message.request.id, message.request)
+        pushHooks?.onOpened(message.request)
         interceptExtensionUi({
           request: message.request,
           openGate: (gate) =>
@@ -160,6 +177,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
           relay: (response) => {
             pendingUi.delete(response.id)
             rememberSettled(response.id)
+            pushHooks?.onDismissed(response.id)
             hub?.broadcastExtensionUiDismissed(response.id)
             getHost()?.resolveExtensionUi(response)
           },
@@ -172,6 +190,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
         if (evt.type === 'ui_prompt_end' && typeof evt.id === 'string') {
           pendingUi.delete(evt.id)
           withdrawFromPromptEnd(evt.id)
+          pushHooks?.onDismissed(evt.id)
           hub?.broadcastExtensionUiDismissed(evt.id)
         }
         if (
@@ -229,6 +248,7 @@ export function createDaemonUiEventController(registry: GateRegistry): DaemonUiE
       }
       resolveFromRenderer(response)
       rememberSettled(response.id)
+      pushHooks?.onDismissed(response.id)
       if (pendingUi.delete(response.id)) hub?.broadcastExtensionUiDismissed(response.id)
       return { status: 200, body: { ok: true, data: { resolved: true } } }
     },

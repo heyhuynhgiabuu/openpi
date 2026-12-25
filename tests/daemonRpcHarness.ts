@@ -143,6 +143,7 @@ export async function setupRpcTestServer(options: {
     writeFileSync(path.join(webDir, 'icon-192.png'), Buffer.from([137, 80, 78, 71]))
     writeFileSync(path.join(webDir, 'icon-512.png'), Buffer.from([137, 80, 78, 71]))
     writeFileSync(path.join(webDir, 'manifest.webmanifest'), '{"name":"Coca"}')
+    writeFileSync(path.join(webDir, 'sw.js'), 'self.addEventListener("push", () => {})')
     writeFileSync(path.join(webDir, 'assets', 'app-123.js'), 'console.log(1)')
     const manifest = buildWebUiManifest(webDir)
     if (!manifest) throw new Error('expected manifest')
