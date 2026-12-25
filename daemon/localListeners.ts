@@ -137,8 +137,11 @@ export function validateLocalListeners(input: ValidateLocalListenersInput): Reso
     }
     const parentDir = path.posix.dirname(resolved)
     const requireExists = input.requireParentDirExists !== false
-    if (requireExists || fs.existsSync(parentDir)) {
+    try {
       assertPrivateDir(parentDir, uid, 'localSocketPath parent directory', false)
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code
+      if (requireExists || code !== 'ENOENT') throw err
     }
     localSocketPath = resolved
   }

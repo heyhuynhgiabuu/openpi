@@ -1,6 +1,11 @@
+import { DaemonRpcError } from '../../lib/daemon/daemonClient'
 import type { PtySessionInfo } from '../../lib/ipc/api'
 import { displayNameForWorkspaceLocation, isRemoteWorkspaceKey } from '../../lib/workspaceLocation'
-import { sanitizeTerminalTitle, terminalCwdLabel } from './shellIntegration'
+import {
+  sanitizeTerminalTitle,
+  stripUnsafeTerminalControls,
+  terminalCwdLabel,
+} from './shellIntegration'
 
 export interface TermTab {
   id: string
@@ -56,6 +61,14 @@ export function restoreWorkspaceTerminals(
   return listFn()
     .then((sessions) => buildRestoredTerminalTabs(cwd, sessions, nextId))
     .catch(() => [])
+}
+
+export function formatTerminalOpenError(err: unknown, cwd: string): string {
+  if (err instanceof DaemonRpcError && err.code === 'workspace_not_allowed') {
+    const safeCwd = stripUnsafeTerminalControls(cwd) || '(unknown workspace)'
+    return `Terminal unavailable: "${safeCwd}" is not a registered workspace. Switch to a registered workspace or run: coca workspace add "${safeCwd}"`
+  }
+  return `Failed to open terminal: ${String(err)}`
 }
 
 export function terminalLabel(cwd: string, isRemote = isRemoteWorkspaceKey(cwd)): string {
