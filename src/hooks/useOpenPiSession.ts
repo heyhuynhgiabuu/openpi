@@ -246,6 +246,7 @@ export function useOpenPiSession() {
       createNewSession,
       newSessionTarget,
       selectWorkspace: sessionIndex.selectWorkspace,
+      refreshSessions: () => sessionIndex.loadSessionIndex(),
       loadOlderSessionMessages: activeView.loadOlderSessionMessages,
       ...actions,
       clearTasks: () => trackers.clearAll(),

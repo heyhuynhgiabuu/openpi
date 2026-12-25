@@ -34,7 +34,7 @@ export function useComposerDropdowns(opts: {
   createTrackedEffect(() => {
     if (!modelOpen() && !pickerOpen() && !permissionOpen()) return
 
-    const close = (e: MouseEvent) => {
+    const close = (e: PointerEvent) => {
       if (!modelRef?.contains(e.target as Node)) {
         setModelOpen(false)
         setModelSearch('')
@@ -43,8 +43,8 @@ export function useComposerDropdowns(opts: {
       if (!permissionRef?.contains(e.target as Node)) setPermissionOpen(false)
     }
 
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
   })
 
   const filteredModels = createMemo(() => {

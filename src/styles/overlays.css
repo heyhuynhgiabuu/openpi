@@ -3456,7 +3456,8 @@
 }
 .extension-ui-overlay .ask-btn,
 .subagent-gate-card .ask-btn,
-.confirm-dock-card .ask-btn {
+.confirm-dock-card .ask-btn,
+.mobile-gate-card .ask-btn {
   padding: 7px 14px;
   border-radius: 8px;
   font-size: 13px;
@@ -3472,45 +3473,52 @@
 }
 .extension-ui-overlay .ask-btn:focus-visible,
 .subagent-gate-card .ask-btn:focus-visible,
-.confirm-dock-card .ask-btn:focus-visible {
+.confirm-dock-card .ask-btn:focus-visible,
+.mobile-gate-card .ask-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .extension-ui-overlay .ask-btn-secondary,
 .subagent-gate-card .ask-btn-secondary,
-.confirm-dock-card .ask-btn-secondary {
+.confirm-dock-card .ask-btn-secondary,
+.mobile-gate-card .ask-btn-secondary {
   background: var(--surface-soft);
   border-color: var(--hairline-strong);
   color: var(--ink);
 }
 .extension-ui-overlay .ask-btn-secondary:hover,
 .subagent-gate-card .ask-btn-secondary:hover,
-.confirm-dock-card .ask-btn-secondary:hover {
+.confirm-dock-card .ask-btn-secondary:hover,
+.mobile-gate-card .ask-btn-secondary:hover {
   background: var(--surface-raised);
 }
 .extension-ui-overlay .ask-btn-ghost,
 .subagent-gate-card .ask-btn-ghost,
-.confirm-dock-card .ask-btn-ghost {
+.confirm-dock-card .ask-btn-ghost,
+.mobile-gate-card .ask-btn-ghost {
   background: transparent;
   border-color: transparent;
   color: var(--mute);
 }
 .extension-ui-overlay .ask-btn-ghost:hover,
 .subagent-gate-card .ask-btn-ghost:hover,
-.confirm-dock-card .ask-btn-ghost:hover {
+.confirm-dock-card .ask-btn-ghost:hover,
+.mobile-gate-card .ask-btn-ghost:hover {
   background: var(--surface-raised);
   color: var(--ink);
 }
 .extension-ui-overlay .ask-btn-primary,
 .subagent-gate-card .ask-btn-primary,
-.confirm-dock-card .ask-btn-primary {
+.confirm-dock-card .ask-btn-primary,
+.mobile-gate-card .ask-btn-primary {
   background: var(--primary);
   border-color: transparent;
   color: var(--on-primary);
 }
 .extension-ui-overlay .ask-btn-primary:hover,
 .subagent-gate-card .ask-btn-primary:hover,
-.confirm-dock-card .ask-btn-primary:hover {
+.confirm-dock-card .ask-btn-primary:hover,
+.mobile-gate-card .ask-btn-primary:hover {
   background: color-mix(in oklab, var(--primary) 88%, var(--on-primary));
 }
 .extension-ui-overlay .ask-option {

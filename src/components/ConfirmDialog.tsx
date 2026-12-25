@@ -1,4 +1,10 @@
 import { createSignal, createTrackedEffect, createUniqueId, onCleanup, Show } from 'solid-js'
+import {
+  closeDialog,
+  isOutsideDialog,
+  showModalDialog,
+  supportsClosedBy,
+} from '../lib/dialogHelpers'
 import { useOverlayRegistration } from '../lib/overlayState'
 
 interface Props {
@@ -9,28 +15,6 @@ interface Props {
   cancelLabel?: string
   onConfirm: () => void
   onCancel: () => void
-}
-
-function supportsClosedBy(): boolean {
-  return typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype
-}
-
-function isOutsideDialog(el: HTMLDialogElement, event: PointerEvent): boolean {
-  const rect = el.getBoundingClientRect()
-  return (
-    event.clientX < rect.left ||
-    event.clientX > rect.right ||
-    event.clientY < rect.top ||
-    event.clientY > rect.bottom
-  )
-}
-
-function closeDialog(el: HTMLDialogElement): void {
-  if ('close' in HTMLDialogElement.prototype) {
-    el.close()
-  } else {
-    el.removeAttribute('open')
-  }
 }
 
 export function ConfirmDialog(props: Props) {
@@ -48,13 +32,7 @@ export function ConfirmDialog(props: Props) {
       el.setAttribute('closedby', 'any')
     }
     if (props.open) {
-      if (!el.open && el.isConnected) {
-        if ('showModal' in HTMLDialogElement.prototype) {
-          el.showModal()
-        } else {
-          el.setAttribute('open', '')
-        }
-      }
+      if (!el.open && el.isConnected) showModalDialog(el)
     } else if (el.open) {
       closeDialog(el)
     }
