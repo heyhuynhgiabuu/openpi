@@ -91,12 +91,11 @@ describe('PR 1a R3 HTTP, SSE, and ticket edge regressions', () => {
     const attachConversation = vi.fn()
     const attachMultiplexed = vi.fn()
     const hub = { attachConversation, attachMultiplexed } as unknown as SseHub
-    for (const handler of ['conversation-events', 'events-v1'] as const) {
+    for (const url of ['/api/v1/events?conv=1&scope=conv', '/api/v1/events?conv=1']) {
       let active = true
       const out = makeFakeRes()
       await handleEventsRoute({
-        handler,
-        convIdParam: '1',
+        handler: 'events-v1',
         deviceId: 5,
         isDeviceActive: async () => active,
         hub,
@@ -104,7 +103,7 @@ describe('PR 1a R3 HTTP, SSE, and ticket edge regressions', () => {
           active = false
           return true
         },
-        request: { url: '/api/v1/events?conv=1', headers: {} } as IncomingMessage,
+        request: { url, headers: {} } as IncomingMessage,
         response: out.res,
       })
       expect(out.status()).toBe(401)

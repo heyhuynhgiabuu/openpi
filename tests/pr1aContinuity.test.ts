@@ -90,20 +90,7 @@ describe('PR 1a device roles, HTTP enforcement, and role-change guards', () => {
     const hub = new SseHub(registry)
     hub.start()
     const handlers = createRemoteHandlers({
-      auth: {
-        getAgentDir: () => tempDirs[0] ?? '',
-        getSessionState: () => null,
-        getSessionIndex: () => null,
-        activeWorkspacePath: () => null,
-      },
-      sessionIndex: () => null,
-      registry,
-      conversationControl: {
-        isControlEnabled: () => controlEnabled,
-        isAuthorized: () => true,
-        submit: async () => ({ ok: true }),
-        abort: async () => undefined,
-      },
+      isControlEnabled: () => controlEnabled,
     })
     activeServer = await startRemoteServer({
       auth,
@@ -158,6 +145,7 @@ describe('PR 1a device roles, HTTP enforcement, and role-change guards', () => {
     expect((await post('/api/uploads/ticket', viewer.deviceToken)).status).toBe(403)
     expect((await post('/api/attachments/ticket', viewer.deviceToken)).status).toBe(403)
     expect((await post('/api/pty/ticket', operator.deviceToken)).status).toBe(200)
+    // Legacy REST routes are removed and fail closed with 501.
     expect(
       (
         await post('/api/conversations/1/prompt', viewer.deviceToken, {
@@ -165,10 +153,10 @@ describe('PR 1a device roles, HTTP enforcement, and role-change guards', () => {
           requestId: 'r1',
         })
       ).status
-    ).toBe(403)
+    ).toBe(501)
     expect(
       (await post('/api/gates/missing/approve', viewer.deviceToken, { gateToken: 't' })).status
-    ).toBe(403)
+    ).toBe(501)
     // Owner cannot self-demote via devices.setRole.
     const selfDemote = await post('/api/rpc/devices.setRole', owner.deviceToken, {
       deviceId: owner.device.id,

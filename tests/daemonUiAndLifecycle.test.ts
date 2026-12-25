@@ -184,7 +184,7 @@ describe('DaemonUiEventController controlEnabled guards, 409/410, and relay fail
     expect((await resolve({ id: 'exp-1', value: 'x' }, true)).status).toBe(410)
 
     const dead = makeFakeSseResponse(true)
-    hub.attach(dead.res, 1)
+    hub.attachMultiplexed(dead.res, 1, { conversationId: null })
     expect(dead.destroyed.value).toBe(true)
     expect(hub.clientCount()).toBe(2)
     hub.stop()

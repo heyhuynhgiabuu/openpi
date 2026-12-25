@@ -270,23 +270,17 @@ describe('PR 1a R1 security & continuity edge cases', () => {
   })
 
   it('falls back to conv=null on 404 and ignores stale onStatus closed on switch', () => {
-    const calls: Array<{
-      conv: number | null | undefined
-      onFrame: (f: SseFrame) => void
-      onStatus?: (s: SseStatus) => void
-    }> = []
+    const calls: Array<{ conv?: number | null; onStatus?: (s: SseStatus) => void }> = []
     const client: DaemonClient = {
       baseUrl: 'http://127.0.0.1:8788',
       pair: vi.fn(),
       health: vi.fn(),
       capabilities: vi.fn(),
       rpc: vi.fn() as DaemonClient['rpc'],
-      openEventsStream: vi.fn(({ conversationId, onFrame, onStatus }) => {
-        calls.push({ conv: conversationId, onFrame, onStatus })
+      openEventsStream: vi.fn(({ conversationId, onStatus }) => {
+        calls.push({ conv: conversationId, onStatus })
         return () => onStatus?.('closed')
       }),
-      openGlobalEvents: vi.fn(() => vi.fn()),
-      openConversationEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),
       closeFileSession: vi.fn(async () => undefined),
       ...STUB_DAEMON_TICKET_METHODS,
@@ -295,7 +289,8 @@ describe('PR 1a R1 security & continuity edge cases', () => {
     const state = createWebTabState(client, (s) => statuses.push(s))
     state.openConversationStream(42)
     calls[0]?.onStatus?.('connected')
-    calls[0]?.onFrame({ event: 'not_found', data: {} })
+    const firstArg = (client.openEventsStream as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
+    firstArg?.onFrame({ event: 'not_found', data: {} })
     expect(calls.map((c) => c.conv)).toEqual([42, null])
     expect(statuses).toEqual(['connected'])
     state.dispose()

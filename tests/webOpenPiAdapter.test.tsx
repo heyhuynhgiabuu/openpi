@@ -107,12 +107,6 @@ function makeFakeClient() {
       if (conversationId != null) convClosers.set(conversationId, stop)
       return stop
     }),
-    openGlobalEvents: vi.fn(({ onFrame }) => ((globalHandler = onFrame), vi.fn())),
-    openConversationEvents: vi.fn((id) => {
-      const stop = vi.fn()
-      convClosers.set(id, stop)
-      return stop
-    }),
     openFileSession: vi.fn(async () => 1800),
     closeFileSession: vi.fn(async () => undefined),
     ...STUB_DAEMON_TICKET_METHODS,

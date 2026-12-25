@@ -47,7 +47,9 @@ Ensure strict owner-only permissions:
 chmod 600 ~/.coca/daemon.json
 ```
 
-> **Fail-closed behavior:** Once `cfAccessTeam` and `cfAccessAud` are configured, **every** HTTP request and WebSocket upgrade to the daemon (including direct `http://127.0.0.1:8787`) requires a valid `Cf-Access-Jwt-Assertion` RS256 JWT; missing/invalid tokens return `403 { "error": "cf_access_invalid" }`, and unreachable JWKS returns `503 { "error": "cf_access_unavailable" }`. Local CLI commands (`coca status`, `coca stop`, `coca pair`, `coca devices`, `coca doctor`) continue working via the separate Unix control socket.
+> **Fail-closed behavior:** Once `cfAccessTeam` and `cfAccessAud` are configured, **every** HTTP request and WebSocket upgrade to the tunneled listener (including direct `http://127.0.0.1:8787`) requires a valid `Cf-Access-Jwt-Assertion` RS256 JWT; missing/invalid tokens return `403 { "error": "cf_access_invalid" }`, and unreachable JWKS returns `503 { "error": "cf_access_unavailable" }`. Local CLI commands (`coca status`, `coca stop`, `coca pair`, `coca devices`, `coca doctor`) continue working via the separate Unix control socket.
+>
+> **Direct Mac browser access without CF Access:** Never bypass CF Access on the tunneled port. Instead, configure a second non-tunneled loopback listener (e.g. `coca config set localPort 8789`), which binds strictly to `127.0.0.1` with `trustProxy: false`, empty `allowedOrigins`, and no CF Access check while still enforcing `Host`, `Origin`, `Sec-Fetch-Site`, and device bearer auth. Note that `http://127.0.0.1:8789` is a separate origin from `https://coca.example.com` (separate paired token and file cookie). For POSIX CLI/helper IPC, `localSocketPath` binds an owner-only `0600` Unix socket inside an existing `0700` directory.
 
 ## 4. Install, verify, and pair
 

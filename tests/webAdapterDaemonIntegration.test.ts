@@ -145,7 +145,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
   it('does not mutate capabilities or open SSE when disposed while capabilities() is in flight', async () => {
     let resolveCaps: (value: { controlEnabled: boolean; hasActiveSession: boolean }) => void = () =>
       undefined
-    const openGlobalEvents = vi.fn(() => vi.fn())
+    const openEventsStream = vi.fn(() => vi.fn())
     const rpc = vi.fn(async () => []) as DaemonClient['rpc']
     const client: DaemonClient = {
       baseUrl: 'http://127.0.0.1:8788',
@@ -156,9 +156,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
           resolveCaps = resolve
         }),
       rpc,
-      openEventsStream: vi.fn(() => vi.fn()),
-      openGlobalEvents,
-      openConversationEvents: vi.fn(() => vi.fn()),
+      openEventsStream,
       openFileSession: vi.fn(async () => 1800),
       closeFileSession: vi.fn(async () => undefined),
       ...STUB_DAEMON_TICKET_METHODS,
@@ -175,7 +173,7 @@ describe('WebOpenPiAdapter against real buildDaemonRpcDispatcher', () => {
     flush()
 
     expect(runtimeCapabilities().isWebMode).toBe(false)
-    expect(openGlobalEvents).not.toHaveBeenCalled()
+    expect(openEventsStream).not.toHaveBeenCalled()
     expect(rpc).not.toHaveBeenCalled()
   })
 })

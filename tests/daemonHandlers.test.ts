@@ -3,8 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createDaemonApiHandlers, type DaemonApiDeps } from '../server/remote/daemonHandlers'
-import type { RemoteRequestContext } from '../server/remote/server'
+import { createConversationCreateLimiter } from '../server/remote/daemonHandlers'
 import {
   createBackgroundConversation,
   type BackgroundOpsDeps,
@@ -19,135 +18,25 @@ afterEach(() => {
   }
 })
 
-function makeDaemonDeps(overrides: Partial<DaemonApiDeps> = {}): {
-  deps: DaemonApiDeps
-  createConversation: ReturnType<typeof vi.fn>
-} {
-  let nextId = 1
-  const createConversation = vi.fn(async (input: { cwd: string }) => {
-    const id = nextId++
-    return {
-      conversationId: id,
-      sessionPath: `durable://${id}`,
-      cwd: input.cwd,
-      model: { provider: 'anthropic', modelId: 'claude-sonnet-4' },
-      thinkingLevel: 'off' as const,
-    }
-  })
-  const deps: DaemonApiDeps = {
-    isControlEnabled: () => true,
-    listWorkspaces: async () => [],
-    listModels: async () => [],
-    listProviders: async () => [],
-    createConversation,
-    setConversationModel: async (input) => ({
-      ok: true,
-      model: { provider: input.provider, modelId: input.modelId },
-      thinkingLevel: 'off',
-    }),
-    ...overrides,
-  }
-  return { deps, createConversation }
-}
-
-function makeCreateContext(deviceId: number): RemoteRequestContext {
-  return {
-    params: {},
-    body: { cwd: '/tmp/workspace' },
-    deviceId,
-  }
-}
-
-describe('daemonHandlers POST /api/conversations rate limit', () => {
-  it('caps creation at 10 per device per minute and restores quota after window expiry', async () => {
+describe('createConversationCreateLimiter', () => {
+  it('caps creation at 10 per device per minute and restores quota after window expiry', () => {
     let now = 1_000_000
-    const { deps, createConversation } = makeDaemonDeps()
-    const handlers = createDaemonApiHandlers(deps, () => now)
+    const limiter = createConversationCreateLimiter(() => now)
 
-    for (let i = 0; i < 10; i++) {
-      const result = await handlers.createConversation(makeCreateContext(1))
-      expect(result).toMatchObject({ conversationId: i + 1 })
-    }
-    const blocked = await handlers.createConversation(makeCreateContext(1))
-    expect(blocked).toEqual({ status: 429, body: { error: 'rate_limited' } })
-    expect(createConversation).toHaveBeenCalledTimes(10)
+    for (let i = 0; i < 10; i++) expect(limiter.tryAcquire(1)).toBe(true)
+    expect(limiter.tryAcquire(1)).toBe(false)
 
     now += 60_001
-    const restored = await handlers.createConversation(makeCreateContext(1))
-    expect(restored).toMatchObject({ conversationId: 11 })
-    expect(createConversation).toHaveBeenCalledTimes(11)
+    expect(limiter.tryAcquire(1)).toBe(true)
   })
 
-  it('enforces the per-device cap synchronously across concurrent bursts', async () => {
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let calls = 0
-    const createConversation = vi.fn(async (input: { cwd: string }) => {
-      const id = ++calls
-      await gate
-      return {
-        conversationId: id,
-        sessionPath: `durable://${id}`,
-        cwd: input.cwd,
-        model: { provider: 'anthropic', modelId: 'claude-sonnet-4' },
-        thinkingLevel: 'off' as const,
-      }
-    })
-    const { deps } = makeDaemonDeps({ createConversation })
-    const handlers = createDaemonApiHandlers(deps, () => 5_000)
-
-    const pending = Promise.all(
-      Array.from({ length: 12 }, () => handlers.createConversation(makeCreateContext(7)))
-    )
-    await Promise.resolve()
-    release()
-    const results = await pending
-
-    expect(createConversation).toHaveBeenCalledTimes(10)
-    const rateLimited = results.filter(
-      (entry) =>
-        typeof entry === 'object' && entry !== null && 'status' in entry && entry.status === 429
-    )
-    expect(rateLimited).toHaveLength(2)
-  })
-
-  it('caps creation at 30 globally across multiple devices within one window', async () => {
-    const { deps, createConversation } = makeDaemonDeps()
-    const handlers = createDaemonApiHandlers(deps, () => 10_000)
+  it('caps creation at 30 globally across multiple devices within one window', () => {
+    const limiter = createConversationCreateLimiter(() => 10_000)
 
     for (let deviceId = 1; deviceId <= 3; deviceId++) {
-      for (let i = 0; i < 10; i++) {
-        const result = await handlers.createConversation(makeCreateContext(deviceId))
-        expect(result).toHaveProperty('conversationId')
-      }
+      for (let i = 0; i < 10; i++) expect(limiter.tryAcquire(deviceId)).toBe(true)
     }
-    const blocked = await handlers.createConversation(makeCreateContext(4))
-    expect(blocked).toEqual({ status: 429, body: { error: 'rate_limited' } })
-    expect(createConversation).toHaveBeenCalledTimes(30)
-  })
-
-  it('checks controlEnabled and schema validation before consuming rate-limit quota', async () => {
-    let enabled = false
-    const { deps } = makeDaemonDeps({ isControlEnabled: () => enabled })
-    const handlers = createDaemonApiHandlers(deps, () => 1_000)
-
-    expect(await handlers.createConversation(makeCreateContext(1))).toEqual({
-      status: 403,
-      body: { error: 'remote_control_disabled' },
-    })
-    enabled = true
-    expect(
-      await handlers.createConversation({ params: {}, body: { cwd: '' }, deviceId: 1 })
-    ).toEqual({
-      status: 400,
-      body: { error: 'invalid_request' },
-    })
-    for (let i = 0; i < 10; i++) {
-      const result = await handlers.createConversation(makeCreateContext(1))
-      expect(result).toHaveProperty('conversationId')
-    }
+    expect(limiter.tryAcquire(4)).toBe(false)
   })
 })
 

@@ -141,16 +141,11 @@ describe('daemon/runtime (in-process)', () => {
 
     const { base, deviceToken } = await pairDaemon(daemon)
 
-    // Health and capabilities reflect --control-enabled accurately.
-    const health = await fetch(`${base}/api/health`, {
-      headers: { authorization: `Bearer ${deviceToken}` },
-    })
+    const auth = { authorization: `Bearer ${deviceToken}` }
+    const health = await fetch(`${base}/api/health`, { headers: auth })
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({ ok: true, cipherSource: 'key_file' })
-
-    const caps = await fetch(`${base}/api/capabilities`, {
-      headers: { authorization: `Bearer ${deviceToken}` },
-    })
+    const caps = await fetch(`${base}/api/capabilities`, { headers: auth })
     expect(caps.status).toBe(200)
     expect(await caps.json()).toEqual({
       controlEnabled: true,
@@ -158,18 +153,16 @@ describe('daemon/runtime (in-process)', () => {
       browserAvailable: false,
       multiSession: true,
     })
-
-    // Duplicate requestId submissions must create exactly one user entry in SQLite.
     state.faux?.setResponses([() => fauxAssistantMessage([fauxText('deduped reply')])])
     const submitOnce = () =>
-      fetch(`${base}/api/conversations/${convId}/prompt`, {
+      fetch(`${base}/api/rpc/sessions.prompt`, {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin: 'https://ui.openpi.test',
-          authorization: `Bearer ${deviceToken}`,
-        },
-        body: JSON.stringify({ text: 'hello once', requestId: 'idem-req-1' }),
+        headers: { ...auth, 'content-type': 'application/json', origin: 'https://ui.openpi.test' },
+        body: JSON.stringify({
+          conversationId: convId,
+          text: 'hello once',
+          requestId: 'idem-req-1',
+        }),
       })
     const first = await submitOnce()
     expect(first.status).toBe(200)
@@ -190,9 +183,9 @@ describe('daemon/runtime (in-process)', () => {
       expect(row?.messageCount).toBeGreaterThanOrEqual(2)
     })
 
-    // Pinned conversation SSE emits view_patch for this conversation.
+    // Pinned scope=conv SSE emits view_patch for this conversation.
     const ac = new AbortController()
-    const sseRes = await fetch(`${base}/api/conversations/${convId}/events`, {
+    const sseRes = await fetch(`${base}/api/v1/events?conv=${convId}&scope=conv`, {
       headers: { authorization: `Bearer ${deviceToken}` },
       signal: ac.signal,
     })
@@ -216,7 +209,7 @@ describe('daemon/runtime (in-process)', () => {
     expect(fs.existsSync(daemon.lock.lockPath)).toBe(false)
   })
 
-  it('lists workspaces/models/providers, restricts POST /api/conversations, and switches model per conversation', async () => {
+  it('lists workspaces/models/providers, restricts sessions.create, and switches model per conversation via RPC', async () => {
     const { dataDir, keyFile, wsDir } = makeDataDir()
     const outsideDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'openpi-out-')))
     tempDirs.push(outsideDir)
@@ -233,55 +226,59 @@ describe('daemon/runtime (in-process)', () => {
     activeDaemon = daemon
 
     const { base, authHeaders } = await pairDaemon(daemon)
-    const get = (p: string) => fetch(`${base}${p}`, { headers: authHeaders })
-    const post = (
-      p: string,
-      body: { cwd: string; thinkingLevel?: string } | { provider: string; modelId: string }
-    ) => fetch(`${base}${p}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) })
+    const rpc = (method: string, body: Record<string, unknown> = {}) =>
+      fetch(`${base}/api/rpc/${method}`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify(body),
+      })
     const [wsRes, modelsRes, providersRes] = await Promise.all([
-      get('/api/workspaces'),
-      get('/api/models'),
-      get('/api/providers'),
+      rpc('workspaces.list'),
+      rpc('models.list'),
+      rpc('providers.list'),
     ])
     expect([wsRes.status, modelsRes.status, providersRes.status]).toEqual([200, 200, 200])
-    expect(((await wsRes.json()) as { workspaces: Array<{ path: string }> }).workspaces).toEqual(
+    expect(((await wsRes.json()) as { data: Array<{ path: string }> }).data).toEqual(
       expect.arrayContaining([expect.objectContaining({ path: wsDir })])
     )
-    expect(((await modelsRes.json()) as { models: unknown[] }).models).toHaveLength(2)
+    expect(((await modelsRes.json()) as { data: unknown[] }).data).toHaveLength(2)
     expect(
-      ((await providersRes.json()) as { providers: Array<{ configured: boolean }> }).providers[0]
-        ?.configured
+      ((await providersRes.json()) as { data: Array<{ configured: boolean }> }).data[0]?.configured
     ).toBe(true)
-    expect((await post('/api/conversations', { cwd: outsideDir })).status).toBe(403)
+    expect((await rpc('sessions.create', { cwd: outsideDir })).status).toBe(403)
     expect(
-      (await post('/api/conversations', { cwd: wsDir, thinkingLevel: 'invalid-level' })).status
+      (await rpc('sessions.create', { cwd: wsDir, thinkingLevel: 'invalid-level' })).status
     ).toBe(400)
-    const createdRes = await post('/api/conversations', { cwd: wsDir })
+    const createdRes = await rpc('sessions.create', { cwd: wsDir })
     expect(createdRes.status).toBe(200)
-    const created = (await createdRes.json()) as {
-      conversationId: number
-      sessionPath: string
-      model: { provider: string; modelId: string }
-    }
+    const created = (
+      (await createdRes.json()) as {
+        data: {
+          conversationId: number
+          sessionPath: string
+          model: { provider: string; modelId: string }
+        }
+      }
+    ).data
     expect(created.sessionPath).toBe(`durable://${created.conversationId}`)
     const sessionsOf = async () =>
       (
-        (await (await get('/api/session-list')).json()) as {
-          sessions: Array<{ path: string; lastModel: string }>
+        (await (await rpc('sessions.list')).json()) as {
+          data: Array<{ path: string; lastModel: string }>
         }
-      ).sessions
+      ).data
     expect((await sessionsOf()).some((s) => s.path === created.sessionPath)).toBe(true)
     const prov = created.model.provider
-    const modelPath = `/api/conversations/${created.conversationId}/model`
-    expect((await post(modelPath, { provider: prov, modelId: 'nope' })).status).toBe(400)
-    expect(
-      (await post('/api/conversations/99999/model', { provider: prov, modelId: 'faux-pro' })).status
-    ).toBe(404)
-    const setModelRes = await post(modelPath, { provider: prov, modelId: 'faux-pro' })
+    const badModel = { conversationId: created.conversationId, provider: prov, modelId: 'nope' }
+    const missConv = { conversationId: 99999, provider: prov, modelId: 'faux-pro' }
+    const okModel = { conversationId: created.conversationId, provider: prov, modelId: 'faux-pro' }
+    expect((await rpc('sessions.setModel', badModel)).status).toBe(400)
+    expect((await rpc('sessions.setModel', missConv)).status).toBe(404)
+    const setModelRes = await rpc('sessions.setModel', okModel)
     expect(setModelRes.status).toBe(200)
     expect(await setModelRes.json()).toMatchObject({
       ok: true,
-      model: { provider: prov, modelId: 'faux-pro' },
+      data: { ok: true, model: { provider: prov, modelId: 'faux-pro' } },
     })
     expect((await sessionsOf()).find((s) => s.path === created.sessionPath)?.lastModel).toBe(
       'faux-pro'

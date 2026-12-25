@@ -120,7 +120,7 @@ describe('DaemonUiEventController async inFlight guard, thrown-relay retry, and 
     const globalClient = makeFakeSseResponse()
     const pinned7 = makeFakeSseResponse()
     const pinned8 = makeFakeSseResponse()
-    hub.attach(globalClient.res, 1)
+    hub.attachMultiplexed(globalClient.res, 1, { conversationId: null })
     hub.attachConversation(pinned7.res, 1, 7)
     hub.attachConversation(pinned8.res, 1, 8)
     uiEvents.handleRuntimeMessage(

@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
-import { normalizeAllowedOrigins } from './bind'
+import { DEFAULT_DAEMON_PORT, normalizeAllowedOrigins } from './bind'
 import { normalizeCfAccessTeam } from './cfAccess'
 import { hasControlChars } from './cliFlags'
 
@@ -25,6 +25,12 @@ export const daemonConfigSchema = z
     host: nonEmptyCleanString.optional(),
     port: z.number().int().min(0).max(65535).optional(),
     socketPath: nonEmptyCleanString.optional(),
+    localPort: z.number().int().min(0).max(65535).optional(),
+    localSocketPath: nonEmptyCleanString
+      .refine((v) => path.isAbsolute(v), {
+        message: 'localSocketPath must be an absolute path',
+      })
+      .optional(),
     localAttachToken: z.boolean().optional(),
     ui: z.enum(['renderer']).optional(),
     webDir: nonEmptyCleanString.optional(),
@@ -78,6 +84,26 @@ export const daemonConfigSchema = z
         code: z.ZodIssueCode.custom,
         path: ['host'],
         message: 'Cannot combine socketPath with host',
+      })
+    }
+    const effectivePort = cfg.port ?? DEFAULT_DAEMON_PORT
+    if (
+      !cfg.socketPath &&
+      cfg.localPort !== undefined &&
+      cfg.localPort > 0 &&
+      cfg.localPort === effectivePort
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['localPort'],
+        message: `localPort (${cfg.localPort}) must not equal primary port (${effectivePort})`,
+      })
+    }
+    if (cfg.socketPath && cfg.localSocketPath && cfg.socketPath === cfg.localSocketPath) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['localSocketPath'],
+        message: 'localSocketPath must not equal primary socketPath',
       })
     }
     if (Boolean(cfg.cfAccessTeam) !== Boolean(cfg.cfAccessAud)) {

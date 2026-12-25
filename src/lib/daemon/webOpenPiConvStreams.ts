@@ -89,7 +89,9 @@ export function createWebConvStreamManager(
   const openSecondary = (conversationId: number): void => {
     closeSecondary(conversationId)
     const gen = ++secondarySeq
-    const stop = client.openConversationEvents(conversationId, {
+    const stop = client.openEventsStream({
+      conversationId,
+      scope: 'conv',
       onFrame: (frame) => {
         if (options.isDisposed() || secondaryStreams.get(conversationId)?.gen !== gen) return
         if (frame.event === 'not_found') {

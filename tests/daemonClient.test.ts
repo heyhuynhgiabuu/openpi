@@ -184,7 +184,7 @@ describe('createDaemonClient against real startRemoteServer + SseHub', () => {
 
     // Global SSE receives control_update, extension_ui_request, and extension_ui_dismissed.
     const globalFrames: SseFrame[] = []
-    const stopGlobal = client.openGlobalEvents({
+    const stopGlobal = client.openEventsStream({
       onFrame: (frame) => globalFrames.push(frame),
     })
     await vi.waitFor(() => {
@@ -205,21 +205,21 @@ describe('createDaemonClient against real startRemoteServer + SseHub', () => {
     })
     stopGlobal()
 
-    // Pinned SSE receives session_event for id=1 and emits not_found for id=999 without retrying.
     const convFrames: SseFrame[] = []
-    const stopConv = client.openConversationEvents(1, { onFrame: (f) => convFrames.push(f) })
-    await vi.waitFor(() => {
-      expect(convFrames.some((f) => f.event === 'session_event')).toBe(true)
+    const stopConv = client.openEventsStream({
+      conversationId: 1,
+      scope: 'conv',
+      onFrame: (f) => convFrames.push(f),
     })
+    await vi.waitFor(() => expect(convFrames.some((f) => f.event === 'session_event')).toBe(true))
     stopConv()
-
     const missingFrames: SseFrame[] = []
-    const stopMissing = client.openConversationEvents(999, {
+    const stopMissing = client.openEventsStream({
+      conversationId: 999,
+      scope: 'conv',
       onFrame: (f) => missingFrames.push(f),
     })
-    await vi.waitFor(() => {
-      expect(missingFrames).toEqual([{ event: 'not_found', data: {} }])
-    })
+    await vi.waitFor(() => expect(missingFrames).toEqual([{ event: 'not_found', data: {} }]))
     stopMissing()
 
     token = 'bad-token'
@@ -242,13 +242,14 @@ describe('createDaemonClient against real startRemoteServer + SseHub', () => {
           new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
         )
       }
-      const url = input instanceof URL ? input.href : typeof input === 'string' ? input : input.url
-      if (url.endsWith('/api/pty/ticket')) {
+      const res = {
+        url: input instanceof URL ? input.href : typeof input === 'string' ? input : input.url,
+      }
+      if (res.url.endsWith('/api/pty/ticket'))
         return Promise.resolve(
           json({ ok: true, ticket: 't-pty', expiresAt: 1_900_000_000, ttlSeconds: 30 })
         )
-      }
-      if (url.endsWith('/api/uploads/ticket')) {
+      if (res.url.endsWith('/api/uploads/ticket'))
         return Promise.resolve(
           json({
             ok: true,
@@ -259,36 +260,27 @@ describe('createDaemonClient against real startRemoteServer + SseHub', () => {
             maxBytes: 8_388_608,
           })
         )
-      }
-      if (url.endsWith('/api/uploads/t-up')) {
+      if (res.url.endsWith('/api/uploads/t-up'))
         return Promise.resolve(json({ ok: true, uploadId: 'u-1', mimeType: 'image/png', size: 3 }))
-      }
-      if (url.endsWith('/api/events')) {
-        return Promise.resolve(new Response('not found', { status: 404 }))
-      }
       return Promise.resolve(new Response('not found', { status: 404 }))
     }
     vi.stubGlobal('fetch', strictFetch)
     try {
       const client = createDaemonClient({ baseUrl: 'https://coca.example', getToken: () => 'tok' })
       expect((await client.requestPtyTicket('/repo', 80, 24)).ticket).toBe('t-pty')
-      expect(
-        (
-          await client.requestUploadTicket({
-            cwd: '/repo',
-            fileName: 'a.png',
-            mimeType: 'image/png',
-            size: 3,
-          })
-        ).ticket
-      ).toBe('t-up')
-      expect(
-        (await client.uploadTicketBytes('t-up', 'image/png', new Uint8Array([1, 2, 3]))).uploadId
-      ).toBe('u-1')
+      const uploadRes = await client.requestUploadTicket({
+        cwd: '/repo',
+        fileName: 'a.png',
+        mimeType: 'image/png',
+        size: 3,
+      })
+      expect(uploadRes.ticket).toBe('t-up')
+      const putRes = await client.uploadTicketBytes('t-up', 'image/png', new Uint8Array([1, 2, 3]))
+      expect(putRes.uploadId).toBe('u-1')
       const { openDaemonSseStream } = await import('../src/lib/daemon/sseStream')
       const sseFrames: SseFrame[] = []
       const stop = openDaemonSseStream({
-        url: 'https://coca.example/api/events',
+        url: 'https://coca.example/api/v1/events',
         getToken: () => 'tok',
         onFrame: (frame) => sseFrames.push(frame),
       })

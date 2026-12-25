@@ -14,13 +14,14 @@ describe('PR 1a Greptile P1/P2 fixes', () => {
   it('keeps main stream alive when inspector opens secondary conversation and promotes on close', () => {
     const primaryCalls: Array<{
       conv: number | null | undefined
+      scope: 'all' | 'conv' | undefined
       stop: ReturnType<typeof vi.fn>
       onFrame: (f: SseFrame) => void
     }> = []
     const secondaryCalls: Array<{
-      conv: number
+      conv: number | null | undefined
+      scope: 'all' | 'conv' | undefined
       stop: ReturnType<typeof vi.fn>
-      onFrame: (f: SseFrame) => void
     }> = []
     const client: DaemonClient = {
       baseUrl: 'http://127.0.0.1:8788',
@@ -28,17 +29,12 @@ describe('PR 1a Greptile P1/P2 fixes', () => {
       health: vi.fn(),
       capabilities: vi.fn(),
       rpc: vi.fn() as DaemonClient['rpc'],
-      openEventsStream: vi.fn(({ conversationId, onFrame }) => {
+      openEventsStream: vi.fn(({ conversationId, scope, onFrame }) => {
         const stop = vi.fn()
-        primaryCalls.push({ conv: conversationId, stop, onFrame })
+        if (scope === 'conv') secondaryCalls.push({ conv: conversationId, scope, stop })
+        else primaryCalls.push({ conv: conversationId, scope, stop, onFrame })
         return stop
       }),
-      openConversationEvents: vi.fn((conv, { onFrame }) => {
-        const stop = vi.fn()
-        secondaryCalls.push({ conv, stop, onFrame })
-        return stop
-      }),
-      openGlobalEvents: vi.fn(() => vi.fn()),
       openFileSession: vi.fn(async () => 1800),
       closeFileSession: vi.fn(async () => undefined),
       ...STUB_DAEMON_TICKET_METHODS,

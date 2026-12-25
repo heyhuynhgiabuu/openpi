@@ -1,30 +1,31 @@
 /**
- * remoteExtensionUiBridge.test.ts — the registry hop for extension UI
- * prompts: intercept rules, renderer-first vs remote-first settlement, the
- * relayed response shapes per method, and the shipped path over HTTP.
+ * remoteExtensionUiBridge.test.ts — bridge unit tests and shipped HTTP path
+ * over `gates.resolveExtensionUi` RPC (`DaemonUiEventController` + `GateRegistry`).
  */
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/chord/sqlite/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExtensionUiRequest, ExtensionUiResponse } from '../src/lib/extensionUiTypes'
-import { GateRegistry, type OpenedGate } from '../server/remote/gates'
+import { createRpcDispatcher } from '../daemon/rpc/dispatcher'
+import { defineRpcMethod } from '../daemon/rpc/types'
+import { createDaemonUiEventController } from '../daemon/runtimeUiEvents'
+import { RemoteAuth } from '../server/remote/auth'
+import { RemoteDeviceStore } from '../server/remote/devices'
 import {
   clearPending,
   interceptExtensionUi,
   pendingIds,
   resolveFromRenderer,
 } from '../server/remote/extensionUiBridge'
-import { RemoteServerHarness } from './helpers/remoteServerHarness'
-import type { SessionIndexStore } from '../server/session/sessionIndex'
-
-const sessionAuth = {
-  getAgentDir: () => '/nonexistent-agent-dir',
-  getSessionState: () => null,
-  getSessionIndex: () => null,
-  activeWorkspacePath: () => null,
-}
-
-let db: SqliteDatabase
+import { GateRegistry, type OpenedGate } from '../server/remote/gates'
+import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
+import { SseHub } from '../server/remote/sse'
+import type { DurableMainHost } from '../server/session/durableMainTypes'
+import {
+  PREAPPLY_REVIEW_MARKER,
+  type ExtensionUiRequest,
+  type ExtensionUiResponse,
+} from '../src/lib/extensionUiTypes'
+import { z } from 'zod'
 
 const confirmRequest: ExtensionUiRequest = {
   id: 'r1',
@@ -52,12 +53,22 @@ const markedInputRequest: ExtensionUiRequest = {
   method: 'input',
   title: 'Review: b.ts',
   placeholder:
-    'openpi-preapply-review:' +
+    PREAPPLY_REVIEW_MARKER +
     JSON.stringify({
       path: 'b.ts',
       summary: '1 hunk',
       hunks: [{ diff: '-old\n+new', removed: 2, added: 1 }],
     }),
+}
+
+const askRequest: ExtensionUiRequest = {
+  id: 'gate:ask-1',
+  method: 'ask_question',
+  title: 'Which approach?',
+  questions: [
+    { question: 'Which approach?', options: ['(Recommended) Reuse routes', 'Add new'] },
+    { question: 'Platforms?', options: ['macOS', 'Linux'], isMultiSelect: true },
+  ],
 }
 
 function harness(enabled: boolean) {
@@ -81,9 +92,7 @@ function harness(enabled: boolean) {
   return { registry, relays, opened, intercept }
 }
 
-afterEach(() => {
-  clearPending()
-})
+afterEach(() => clearPending())
 
 describe('intercept rules', () => {
   it('bridges confirm, preapply_review, and marked inputs; passes the rest', () => {
@@ -99,14 +108,13 @@ describe('intercept rules', () => {
   it('does not bridge when remote is off', () => {
     const { intercept, relays } = harness(false)
     expect(intercept(confirmRequest)).toBe(false)
-    // Renderer answers: plain relay, nothing to settle.
     expect(resolveFromRenderer({ id: 'r1', confirmed: true })).toBe('relay')
     expect(relays).toEqual([])
   })
 })
 
 describe('settlement races', () => {
-  it('renderer first: relay verbatim, gate tombstoned (remote replay → 409)', () => {
+  it('renderer first: relay verbatim, gate tombstoned', () => {
     const { registry, intercept } = harness(true)
     intercept(confirmRequest)
     expect(resolveFromRenderer({ id: 'r1', confirmed: true })).toBe('relay')
@@ -121,7 +129,7 @@ describe('settlement races', () => {
     try {
       const { relays, intercept } = harness(true)
       intercept({ id: 'r9', method: 'confirm', title: 't', timeout: 1000 })
-      await vi.advanceTimersByTimeAsync(1000 + 10)
+      await vi.advanceTimersByTimeAsync(1010)
       expect(relays).toEqual([{ id: 'r9', cancelled: true }])
       expect(pendingIds()).toEqual([])
     } finally {
@@ -129,26 +137,25 @@ describe('settlement races', () => {
     }
   })
 
-  it('remote first: relay carries the remote decision; stale renderer answer drops', async () => {
+  it('remote first: relay carries remote decision; stale renderer answer drops', async () => {
     const { registry, opened, relays, intercept } = harness(true)
     intercept(confirmRequest)
-    const gate = opened[0]!
-
+    const gate = opened[0]
+    if (!gate) throw new Error('expected gate')
     expect(registry.resolveRemotely(gate.gate.id, gate.gateToken, { approved: true })).toEqual({
       ok: true,
       outcome: { approved: true, via: 'remote' },
     })
     await vi.waitFor(() => expect(relays).toEqual([{ id: 'r1', confirmed: true }]))
-    // The stale desktop answer must drop, not reach the sidecar twice.
     expect(resolveFromRenderer({ id: 'r1', confirmed: true })).toBe('drop')
     expect(relays).toHaveLength(1)
   })
 
-  it('desktop first: remote replay answers already_resolved (409 upstream)', () => {
+  it('desktop first: remote replay answers already_resolved', () => {
     const { registry, opened, intercept } = harness(true)
     intercept(confirmRequest)
-    const gate = opened[0]!
-
+    const gate = opened[0]
+    if (!gate) throw new Error('expected gate')
     expect(resolveFromRenderer({ id: 'r1', confirmed: false })).toBe('relay')
     expect(registry.resolveRemotely(gate.gate.id, gate.gateToken, { approved: true })).toEqual({
       ok: false,
@@ -157,122 +164,126 @@ describe('settlement races', () => {
   })
 })
 
-describe('shipped path over HTTP', () => {
-  let host: RemoteServerHarness
+describe('shipped path over gates.resolveExtensionUi RPC', () => {
+  let db: SqliteDatabase
+  let server: RunningRemoteServer
+  let hub: SseHub
+  let uiEvents: ReturnType<typeof createDaemonUiEventController>
+  let relays: ExtensionUiResponse[]
+  let controlEnabled = false
   let base = ''
   let token = ''
+  let host: DurableMainHost
 
   beforeEach(async () => {
+    controlEnabled = false
+    relays = []
     db = await openNodeSqliteDatabase(':memory:')
-    host = new RemoteServerHarness({
-      sessionIndex: () => ({ database: db }) as SessionIndexStore,
-      sessionAuth,
-      port: 0,
+    const auth = new RemoteAuth(await RemoteDeviceStore.open(db))
+    const registry = new GateRegistry()
+    uiEvents = createDaemonUiEventController(registry)
+    hub = new SseHub(registry, Date.now, () => ({ controlEnabled, hasActiveSession: false }))
+    uiEvents.bindHub(hub)
+    hub.start()
+    host = {
+      resolveExtensionUi: (response: ExtensionUiResponse) => {
+        relays.push(response)
+        return true
+      },
+    } as unknown as DurableMainHost
+    const rpc = createRpcDispatcher({
+      methods: new Map([
+        [
+          'gates.resolveExtensionUi',
+          defineRpcMethod({
+            access: 'gate',
+            maxBodyBytes: 64 * 1024,
+            schema: z.unknown(),
+            handler: (raw) =>
+              uiEvents.resolveWebExtensionUi(raw, { controlEnabled, resolveHost: () => host }),
+          }),
+        ],
+      ]),
+      isControlEnabled: () => controlEnabled,
+      resolveDeviceRole: (id) => auth.getDeviceRole(id),
     })
-    const { port } = await host.enable()
-    base = `http://127.0.0.1:${port}`
-    const { code } = host.beginPairing()
-    const pairResponse = await fetch(`${base}/api/pair`, {
+    server = await startRemoteServer({ auth, handlers: {}, rpc, hub, port: 0, host: '127.0.0.1' })
+    base = `http://127.0.0.1:${server.port}`
+    const { code } = auth.beginPairing()
+    const pairRes = await fetch(`${base}/api/pair`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: base },
       body: JSON.stringify({ code, name: 'phone' }),
     })
-    token = ((await pairResponse.json()) as { deviceToken: string }).deviceToken
+    token = ((await pairRes.json()) as { deviceToken: string }).deviceToken
   })
 
   afterEach(async () => {
-    await host.disable()
+    uiEvents.clear()
+    hub.stop()
+    await server.stop()
     await db.close()
   })
 
-  it('remote approval relays the extension response with all hunk indexes', async () => {
-    const relays: ExtensionUiResponse[] = []
-    const bridged = host.bridgeExtensionUi(preapplyRequest, (response) => {
-      relays.push(response)
-    })
-    expect(bridged).toBe(true)
-
-    const list = await fetch(`${base}/api/gates`, {
-      headers: { authorization: `Bearer ${token}` },
-    })
-    const gates = (await list.json()) as {
-      gates: Array<{ id: string; gateToken: string; payload: { hunks: unknown[] } }>
-    }
-    const served = gates.gates[0]
-    expect(served?.payload.hunks).toHaveLength(2)
-
-    // The phone approves all hunks (GateCards sends the full index list).
-    const approve = await fetch(`${base}/api/gates/${served?.id}/approve`, {
+  const emit = (request: ExtensionUiRequest) =>
+    uiEvents.handleRuntimeMessage({ type: 'extension_ui_request', request }, () => host)
+  const resolve = (body: unknown) =>
+    fetch(`${base}/api/rpc/gates.resolveExtensionUi`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         origin: base,
         authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        gateToken: served?.gateToken,
-        approvedIndexes: [0, 1],
+      body: JSON.stringify(body),
+    })
+
+  it('approves preapply_review hunks, marked inputs, and denies confirms; rejects stale replays with 409', async () => {
+    emit(preapplyRequest)
+    expect((await resolve({ id: 'r2', approved: [0, 1], remember: false })).status).toBe(200)
+    expect(relays[0]).toEqual({ id: 'r2', approved: [0, 1], remember: false })
+    expect((await resolve({ id: 'r2', approved: [1] })).status).toBe(409)
+
+    emit(markedInputRequest)
+    expect((await resolve({ id: 'r3', value: JSON.stringify({ approved: [0] }) })).status).toBe(200)
+    expect(relays[1]?.value).toBe(JSON.stringify({ approved: [0], remember: false }))
+
+    emit(confirmRequest)
+    expect((await resolve({ id: 'r1', confirmed: false })).status).toBe(200)
+    expect(relays[2]).toEqual({ id: 'r1', confirmed: false })
+  })
+
+  it('enforces ask_question controlEnabled guard for free-text other and handles cancel/deny', async () => {
+    emit(askRequest)
+    const blocked = await resolve({
+      id: askRequest.id,
+      value: JSON.stringify({ answers: [{ questionIndex: 0, selected: [], other: 'private' }] }),
+    })
+    expect(blocked.status).toBe(403)
+    expect(await blocked.json()).toEqual({ error: 'remote_control_disabled' })
+
+    const okOptions = await resolve({
+      id: askRequest.id,
+      value: JSON.stringify({
+        answers: [
+          { questionIndex: 0, selected: ['(Recommended) Reuse routes'] },
+          { questionIndex: 1, selected: [], skipped: true },
+        ],
       }),
     })
-    expect(approve.status).toBe(200)
-    await vi.waitFor(() => expect(relays).toHaveLength(1))
-    expect(relays[0]).toEqual({
-      id: 'r2',
-      approved: [0, 1],
-      remember: false,
-    })
+    expect(okOptions.status).toBe(200)
+    expect((await resolve({ id: askRequest.id, cancelled: true })).status).toBe(409)
 
-    // The stale desktop answer is dropped, not relayed a second time.
-    expect(resolveFromRenderer({ id: 'r2', approved: [1], remember: true })).toBe('drop')
-    expect(relays).toHaveLength(1)
-  })
+    emit({ ...askRequest, id: 'gate:ask-2' })
+    expect((await resolve({ id: 'gate:ask-2', cancelled: true })).status).toBe(200)
+    expect(relays.at(-1)).toEqual({ id: 'gate:ask-2', cancelled: true })
 
-  it('marked input approve relays the parsed-answer JSON string', async () => {
-    const relays: ExtensionUiResponse[] = []
-    expect(
-      host.bridgeExtensionUi(markedInputRequest, (response) => {
-        relays.push(response)
-      })
-    ).toBe(true)
-
-    const list = await fetch(`${base}/api/gates`, {
-      headers: { authorization: `Bearer ${token}` },
+    controlEnabled = true
+    emit({ ...askRequest, id: 'gate:ask-3' })
+    const allowedOther = await resolve({
+      id: 'gate:ask-3',
+      value: JSON.stringify({ answers: [{ questionIndex: 0, selected: [], other: 'custom' }] }),
     })
-    const gates = (await list.json()) as { gates: Array<{ id: string; gateToken: string }> }
-    await fetch(`${base}/api/gates/${gates.gates[0]?.id}/approve`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: base,
-        authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ gateToken: gates.gates[0]?.gateToken, approvedIndexes: [0] }),
-    })
-    await vi.waitFor(() => expect(relays).toHaveLength(1))
-    expect(relays[0]?.value).toBe(JSON.stringify({ approved: [0], remember: false }))
-  })
-
-  it('confirm deny relays confirmed:false; unbridged prompts never relay', async () => {
-    const relays: ExtensionUiResponse[] = []
-    expect(host.bridgeExtensionUi(confirmRequest, (r) => relays.push(r))).toBe(true)
-    const list = await fetch(`${base}/api/gates`, {
-      headers: { authorization: `Bearer ${token}` },
-    })
-    const gates = (await list.json()) as { gates: Array<{ id: string; gateToken: string }> }
-    await fetch(`${base}/api/gates/${gates.gates[0]?.id}/deny`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: base,
-        authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ gateToken: gates.gates[0]?.gateToken }),
-    })
-    await vi.waitFor(() => expect(relays).toEqual([{ id: 'r1', confirmed: false }]))
-
-    // Remote off (host disabled): nothing bridges, nothing relays.
-    await host.disable()
-    expect(host.bridgeExtensionUi(confirmRequest, (r) => relays.push(r))).toBe(false)
-    expect(relays).toHaveLength(1)
+    expect(allowedOther.status).toBe(200)
   })
 })

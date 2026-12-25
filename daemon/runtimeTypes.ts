@@ -14,6 +14,8 @@ export interface OpenPiDaemonOptions {
   readonly host?: string
   readonly port?: number
   readonly socketPath?: string
+  readonly localPort?: number
+  readonly localSocketPath?: string
   readonly localAttachToken?: boolean
   readonly allowNonLoopback?: boolean
   readonly allowedOrigins?: readonly string[]
@@ -37,6 +39,8 @@ export interface RunningOpenPiDaemon {
   readonly bind: DaemonBindSpec
   readonly port: number
   readonly socketPath?: string
+  readonly localPort?: number
+  readonly localSocketPath?: string
   readonly controlSocketPath?: string
   readonly cipherSource: HeadlessCipherSource
   readonly auth: RemoteAuth

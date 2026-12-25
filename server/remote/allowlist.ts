@@ -11,33 +11,10 @@
  * or a paired device's bearer token ('bearer').
  */
 
-import { parseDurableSessionPath } from '../session/durablePath'
-
 export type RemoteHandlerId =
   | 'pair'
   | 'health'
   | 'capabilities'
-  | 'workspaces'
-  | 'models'
-  | 'providers'
-  | 'session-list'
-  | 'session'
-  | 'session-prompt'
-  | 'session-steer'
-  | 'session-follow-up'
-  | 'session-abort'
-  | 'conversation-create'
-  | 'conversation-model'
-  | 'conversation-events'
-  | 'conversation-prompt'
-  | 'conversation-steer'
-  | 'conversation-follow-up'
-  | 'conversation-abort'
-  | 'turn-changes'
-  | 'gates'
-  | 'gate-approve'
-  | 'gate-deny'
-  | 'events'
   | 'events-v1'
   | 'shell'
   | 'web-asset'
@@ -134,67 +111,6 @@ export const REMOTE_ROUTES: readonly RemoteRoute[] = [
   },
   { method: 'GET', pattern: '/api/health', handler: 'health', auth: 'bearer' },
   { method: 'GET', pattern: '/api/capabilities', handler: 'capabilities', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/workspaces', handler: 'workspaces', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/models', handler: 'models', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/providers', handler: 'providers', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/session-list', handler: 'session-list', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/session/:id', handler: 'session', auth: 'bearer' },
-  { method: 'POST', pattern: '/api/session/prompt', handler: 'session-prompt', auth: 'bearer' },
-  { method: 'POST', pattern: '/api/session/steer', handler: 'session-steer', auth: 'bearer' },
-  {
-    method: 'POST',
-    pattern: '/api/session/follow-up',
-    handler: 'session-follow-up',
-    auth: 'bearer',
-  },
-  { method: 'POST', pattern: '/api/session/abort', handler: 'session-abort', auth: 'bearer' },
-  {
-    method: 'POST',
-    pattern: '/api/conversations',
-    handler: 'conversation-create',
-    auth: 'bearer',
-  },
-  {
-    method: 'POST',
-    pattern: '/api/conversations/:id/model',
-    handler: 'conversation-model',
-    auth: 'bearer',
-  },
-  {
-    method: 'GET',
-    pattern: '/api/conversations/:id/events',
-    handler: 'conversation-events',
-    auth: 'bearer',
-  },
-  {
-    method: 'POST',
-    pattern: '/api/conversations/:id/prompt',
-    handler: 'conversation-prompt',
-    auth: 'bearer',
-  },
-  {
-    method: 'POST',
-    pattern: '/api/conversations/:id/steer',
-    handler: 'conversation-steer',
-    auth: 'bearer',
-  },
-  {
-    method: 'POST',
-    pattern: '/api/conversations/:id/follow-up',
-    handler: 'conversation-follow-up',
-    auth: 'bearer',
-  },
-  {
-    method: 'POST',
-    pattern: '/api/conversations/:id/abort',
-    handler: 'conversation-abort',
-    auth: 'bearer',
-  },
-  { method: 'GET', pattern: '/api/turn-changes', handler: 'turn-changes', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/gates', handler: 'gates', auth: 'bearer' },
-  { method: 'POST', pattern: '/api/gates/:id/approve', handler: 'gate-approve', auth: 'bearer' },
-  { method: 'POST', pattern: '/api/gates/:id/deny', handler: 'gate-deny', auth: 'bearer' },
-  { method: 'GET', pattern: '/api/events', handler: 'events', auth: 'bearer' },
   { method: 'GET', pattern: '/api/v1/events', handler: 'events-v1', auth: 'bearer' },
 ]
 
@@ -247,9 +163,6 @@ function decodeSegment(segment: string): string | null {
       const codePoint = char.codePointAt(0) ?? 0
       if (codePoint < 0x20 || codePoint === 0x7f) return null
     }
-    // Canonical durable session URIs (`durable://<positive-int>`) carry `://` when URL-decoded;
-    // permit strictly that exact syntax while rejecting every other separator or traversal.
-    if (parseDurableSessionPath(decoded) !== null) return decoded
     if (decoded.includes('/') || decoded.includes('\\')) return null
     return decoded
   } catch {

@@ -2,8 +2,7 @@ import type { ServerResponse } from 'node:http'
 import type { SqliteDatabase } from '@earendil-works/chord/sqlite'
 import type { RemoteAuth } from '../server/remote/auth'
 import type { RemoteDeviceStore } from '../server/remote/devices'
-import type { GateRegistry } from '../server/remote/gates'
-import { startRemoteServer, type RunningRemoteServer } from '../server/remote/server'
+import type { RunningRemoteServer } from '../server/remote/server'
 import type { SseHub } from '../server/remote/sse'
 import { clearAgentReviewChanges } from '../server/services/agentReview'
 import type { ArtifactStore } from '../server/services/artifactStore'
@@ -14,16 +13,14 @@ import type { DurableMainHost } from '../server/session/durableMainHost'
 import type { NotificationStore } from '../server/session/notificationStore'
 import type { RemoteTargetStore } from '../server/session/remoteTargetStore'
 import type { SessionIndexStore } from '../server/session/sessionIndex'
-import { isRemoteWorkspaceKey } from '../src/lib/workspaceLocation'
-import { serveAuthorizedAttachmentRequest } from './attachmentServe'
 import type { ConversationAttachmentStore } from './attachmentStore'
 import type { SessionSearchIndex } from '../server/session/sessionSearchIndex'
-import { serveAuthorizedArtifactRequest } from './artifactServe'
 import type { DaemonBindSpec } from './bind'
 import { createCfAccessVerifier, type CfAccessConfig } from './cfAccess'
 import type { FileSessionStore } from './fileSession'
 import type { HostConfig } from './hostConfig'
 import type { HeadlessCipherSource } from './keyFile'
+import { startPrimaryAndLocalServers, validateLocalListeners } from './localListeners'
 import { createDaemonPreviewStore } from './previewStore'
 import {
   buildDaemonFileRoutes,
@@ -47,7 +44,12 @@ import { buildWebUiManifest, serveWebUiRequest } from './webUi'
 
 export interface StartDaemonHttpOptions {
   readonly hostConfig: HostConfig
+  readonly platform?: NodeJS.Platform
   readonly bind: DaemonBindSpec
+  readonly localPort?: number
+  readonly localSocketPath?: string
+  readonly controlSocketPath?: string | null
+  readonly ptySocketPath?: string | null
   readonly allowedOrigins: readonly string[]
   readonly trustProxy: boolean
   readonly cipherSource: HeadlessCipherSource
@@ -64,7 +66,6 @@ export interface StartDaemonHttpOptions {
   readonly deviceStore: RemoteDeviceStore
   readonly localAttachDeviceId?: number
   readonly cfAccess?: CfAccessConfig
-  readonly registry: GateRegistry
   readonly uiEvents: DaemonUiEventController
   readonly hub: SseHub
   readonly fileSessions: FileSessionStore
@@ -83,6 +84,8 @@ export interface StartDaemonHttpOptions {
 
 export interface StartedDaemonHttp {
   readonly server: RunningRemoteServer
+  readonly localPort?: number
+  readonly localSocketPath?: string
   readonly interactive: InteractiveDaemonHandles
   readonly unsubRevoke: () => void
 }
@@ -90,6 +93,14 @@ export interface StartedDaemonHttp {
 export async function startDaemonHttpServer(
   options: StartDaemonHttpOptions
 ): Promise<StartedDaemonHttp> {
+  const resolvedLocal = validateLocalListeners({
+    localPort: options.localPort,
+    localSocketPath: options.localSocketPath,
+    primaryBind: options.bind,
+    controlSocketPath: options.controlSocketPath,
+    ptySocketPath: options.ptySocketPath,
+    platform: options.platform,
+  })
   const interactive = createInteractiveDaemonHandles({
     dataDir: options.hostConfig.dataDir,
     auth: options.auth,
@@ -206,7 +217,6 @@ export async function startDaemonHttpServer(
       permissionStore: options.permissionStore,
       notificationStore: options.notificationStore,
       host: options.host,
-      registry: options.registry,
       uiEvents: options.uiEvents,
       isControlEnabled: options.isControlEnabled,
       onSessionIndexChanged: options.onSessionIndexChanged,
@@ -239,57 +249,47 @@ export async function startDaemonHttpServer(
       log: options.log,
     }
     const webUiManifest = options.webUiDir ? buildWebUiManifest(options.webUiDir) : null
-    const server = await startRemoteServer({
+    const fileRoutes = buildDaemonFileRoutes({
+      fileSessions: options.fileSessions,
       auth: options.auth,
-      handlers: buildDaemonRemoteHandlers(wiringDeps),
-      port: options.bind.kind === 'tcp' ? options.bind.port : 0,
-      host: options.bind.kind === 'tcp' ? options.bind.host : undefined,
-      socketPath: options.bind.kind === 'unix' ? options.bind.socketPath : undefined,
-      allowedOrigins: options.allowedOrigins,
-      trustProxy: options.trustProxy,
-      authorizeConversationEvents: (conversationId: number) =>
-        options.host.isConversationAuthorized(conversationId),
-      hub: options.hub,
-      serveWebUi: webUiManifest
-        ? (request, pathname: string, response: ServerResponse) =>
-            serveWebUiRequest(webUiManifest, pathname, response, request)
-        : undefined,
-      rpc: buildDaemonRpc(wiringDeps),
-      fileRoutes: buildDaemonFileRoutes({
-        fileSessions: options.fileSessions,
-        auth: options.auth,
-        agentDir: options.hostConfig.agentDir,
-        dataDir: options.hostConfig.dataDir,
-        sessionIndex: options.sessionIndex,
-        host: options.host,
-        getDb: options.getDb,
-        servePreview: (token, deviceId, response) =>
-          previewStore.servePreview(token, deviceId, response),
-        serveAttachment: (convIdParam, idParam, request, response) =>
-          serveAuthorizedAttachmentRequest(
-            {
-              attachmentStore: interactive.attachments,
-              isAuthorizedConversation: isAuthorizedLocalAttachmentConv,
-            },
-            convIdParam,
-            idParam,
-            request,
-            response
-          ),
-        serveArtifact: artifactStore
-          ? (id, response) =>
-              serveAuthorizedArtifactRequest(
-                { artifactStore, isAuthorizedConversation: isAuthorizedActiveConv },
-                id,
-                response
-              )
-          : undefined,
-      }),
-      ticketRoutes: interactive.ticketRoutes,
-      cfAccess,
-      upgrade: interactive.handleUpgrade,
+      agentDir: options.hostConfig.agentDir,
+      dataDir: options.hostConfig.dataDir,
+      sessionIndex: options.sessionIndex,
+      host: options.host,
+      getDb: options.getDb,
+      attachments: interactive.attachments,
+      artifactStore,
+      servePreview: (tok, devId, res) => previewStore.servePreview(tok, devId, res),
     })
-    return { server, interactive: wrappedInteractive, unsubRevoke }
+    const started = await startPrimaryAndLocalServers(
+      {
+        auth: options.auth,
+        handlers: buildDaemonRemoteHandlers(wiringDeps),
+        authorizeConversationEvents: (id: number) => options.host.isConversationAuthorized(id),
+        hub: options.hub,
+        serveWebUi: webUiManifest
+          ? (req, pathname, res) => serveWebUiRequest(webUiManifest, pathname, res, req)
+          : undefined,
+        rpc: buildDaemonRpc(wiringDeps),
+        fileRoutes,
+        ticketRoutes: interactive.ticketRoutes,
+        upgrade: interactive.handleUpgrade,
+      },
+      {
+        bind: options.bind,
+        trustProxy: options.trustProxy,
+        allowedOrigins: options.allowedOrigins,
+        cfAccess,
+      },
+      resolvedLocal
+    )
+    return {
+      server: started.server,
+      localPort: started.localPort,
+      localSocketPath: started.localSocketPath,
+      interactive: wrappedInteractive,
+      unsubRevoke,
+    }
   } catch (error) {
     unsubRevoke()
     wrappedInteractive.closeAll()

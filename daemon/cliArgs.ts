@@ -4,6 +4,8 @@ export interface ParsedCliArgs {
   host?: string
   port?: number
   socketPath?: string
+  localPort?: number
+  localSocketPath?: string
   localAttachToken: boolean
   ui: 'renderer'
   webDir?: string
@@ -28,6 +30,8 @@ Options:
   --host <addr>             Bind host (default: 127.0.0.1)
   --port <port>             Bind port (default: 8787; 0 for ephemeral)
   --socket <path>           Bind to Unix domain socket (chmod 0600 on POSIX)
+  --local-port <port>       Secondary non-tunneled 127.0.0.1 listener for direct Mac browser access
+  --local-socket <path>     Secondary non-tunneled POSIX 0600 Unix socket (0700 parent dir required)
   --local-attach-token      Write/reuse 0600 local-attach.token for Electron attach (requires --socket)
   --ui <renderer>           Static UI mode: renderer (default)
   --web-dir <path>          Override full renderer UI directory (default: ../renderer)
@@ -104,6 +108,21 @@ export function parseDaemonCliArgsWithExplicit(
       case '--socket':
         parsed.socketPath = requireValue(argv, i, arg)
         explicitFlags.add('socketPath')
+        i += 1
+        break
+      case '--local-port': {
+        const raw = requireValue(argv, i, arg)
+        i += 1
+        if (!/^(?:0|[1-9]\d{0,4})$/.test(raw)) {
+          throw new Error(`Invalid --local-port value: "${raw}"`)
+        }
+        parsed.localPort = Number(raw)
+        explicitFlags.add('localPort')
+        break
+      }
+      case '--local-socket':
+        parsed.localSocketPath = requireValue(argv, i, arg)
+        explicitFlags.add('localSocketPath')
         i += 1
         break
       case '--local-attach-token':

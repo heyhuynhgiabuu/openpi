@@ -76,11 +76,6 @@ export class SseHub {
     for (const client of [...this.clients]) this.detach(client)
   }
 
-  /** Adopts an authenticated response as an SSE stream and sends an initial gate snapshot. */
-  attach(response: ServerResponse, deviceId: number): void {
-    this.attachClient(response, deviceId, null, false, null)
-  }
-
   /** Attaches an authenticated client pinned strictly to one conversationId. */
   attachConversation(response: ServerResponse, deviceId: number, conversationId: number): void {
     this.attachClient(response, deviceId, conversationId, false, null)

@@ -25,6 +25,8 @@ export function formatControlStatus(parsed: ControlStatusResult): string {
     `PID:         ${parsed.pid}`,
     `Version:     ${parsed.version}`,
     `Endpoint:    ${parsed.endpoint}`,
+    ...(parsed.localEndpoint ? [`Local:       ${parsed.localEndpoint}`] : []),
+    ...(parsed.localSocketPath ? [`Local sock:  ${parsed.localSocketPath}`] : []),
     `UI:          ${parsed.ui}`,
     `Control:     ${parsed.controlEnabled ? 'enabled' : 'disabled'}`,
     `Cipher:      ${parsed.cipherSource}`,

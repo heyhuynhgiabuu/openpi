@@ -26,7 +26,7 @@ function fixture() {
   })
   vi.spyOn(response, 'writableLength', 'get').mockImplementation(() => buffered)
   const destroy = vi.spyOn(response, 'destroy').mockReturnValue(response)
-  hub.attach(response, 1)
+  hub.attachMultiplexed(response, 1, { conversationId: null })
   return {
     hub,
     registry,
@@ -67,7 +67,7 @@ describe('SSE flow control', () => {
     })
     vi.spyOn(response, 'destroy').mockReturnValue(response)
 
-    hub.attach(response, 1)
+    hub.attachMultiplexed(response, 1, { conversationId: null })
 
     expect(frames.join('')).toContain('event: gate_update')
     expect(frames.join('')).toContain('"gates":[')
@@ -113,11 +113,11 @@ describe('SSE flow control', () => {
       }
 
       const c1 = makeClient()
-      hub.attach(c1.response, 1)
+      hub.attachMultiplexed(c1.response, 1, { conversationId: null })
       expect(vi.getTimerCount()).toBe(1)
 
       const c2 = makeClient()
-      hub.attach(c2.response, 2)
+      hub.attachMultiplexed(c2.response, 2, { conversationId: null })
       expect(vi.getTimerCount()).toBe(1)
 
       vi.advanceTimersByTime(15_000)
@@ -133,7 +133,7 @@ describe('SSE flow control', () => {
       expect(vi.getTimerCount()).toBe(0)
 
       const c3 = makeClient()
-      hub.attach(c3.response, 3)
+      hub.attachMultiplexed(c3.response, 3, { conversationId: null })
       expect(vi.getTimerCount()).toBe(1)
 
       hub.stop()

@@ -17,8 +17,7 @@ function parseSingleQueryParam(request: IncomingMessage, key: string): string | 
 }
 
 export async function handleEventsRoute(params: {
-  handler: 'events' | 'events-v1' | 'conversation-events'
-  convIdParam?: string
+  handler: 'events-v1'
   deviceId: number
   isDeviceActive: (deviceId: number) => Promise<boolean>
   hub: SseHub | undefined
@@ -26,38 +25,19 @@ export async function handleEventsRoute(params: {
   request: IncomingMessage
   response: ServerResponse
 }): Promise<void> {
-  const { handler, deviceId, isDeviceActive, hub, authorizeConversationEvents, request, response } =
-    params
+  const { deviceId, isDeviceActive, hub, authorizeConversationEvents, request, response } = params
   if (!hub) {
     respond(response, 501, { error: 'not_in_allowlist' })
     return
   }
-  if (handler === 'events') {
-    response.writeHead(200, SSE_HEADERS)
-    hub.attach(response, deviceId)
+  const rawScope = parseSingleQueryParam(request, 'scope')
+  if (rawScope === '__duplicate__') {
+    respond(response, 400, { error: 'invalid_scope' })
     return
   }
-  if (handler === 'conversation-events') {
-    const convId = parseConversationIdParam(params.convIdParam ?? '')
-    if (convId === null) {
-      respond(response, 400, { error: 'invalid_conversation_id' })
-      return
-    }
-    if (!authorizeConversationEvents) {
-      respond(response, 501, { error: 'not_in_allowlist' })
-      return
-    }
-    if (!(await authorizeConversationEvents(convId))) {
-      respond(response, 404, { error: 'not_found' })
-      return
-    }
-    if (!(await isDeviceActive(deviceId).catch(() => false))) {
-      respond(response, 401, { error: 'unauthorized' }, { closeConnection: true })
-      return
-    }
-    if (response.destroyed || response.writableEnded) return
-    response.writeHead(200, SSE_HEADERS)
-    hub.attachConversation(response, deviceId, convId)
+  const scope = rawScope === null || rawScope.trim() === '' ? 'all' : rawScope.trim()
+  if (scope !== 'all' && scope !== 'conv') {
+    respond(response, 400, { error: 'invalid_scope' })
     return
   }
   const rawConv = parseSingleQueryParam(request, 'conv')
@@ -66,8 +46,8 @@ export async function handleEventsRoute(params: {
     return
   }
   let convId: number | null = null
-  if (rawConv !== null && rawConv.trim() !== '') {
-    convId = parseConversationIdParam(rawConv.trim())
+  if (scope === 'conv' || (rawConv !== null && rawConv.trim() !== '')) {
+    convId = rawConv !== null ? parseConversationIdParam(rawConv.trim()) : null
     if (convId === null) {
       respond(response, 400, { error: 'invalid_conversation_id' })
       return
@@ -86,11 +66,20 @@ export async function handleEventsRoute(params: {
     }
     if (response.destroyed || response.writableEnded) return
   }
+  if (scope === 'conv' && convId !== null) {
+    response.writeHead(200, SSE_HEADERS)
+    hub.attachConversation(response, deviceId, convId)
+    return
+  }
   const queryCursor = parseSingleQueryParam(request, 'cursor')
+  if (queryCursor === '__duplicate__') {
+    respond(response, 400, { error: 'invalid_cursor' })
+    return
+  }
   const rawHeaderCursor = request.headers['last-event-id']
   const headerCursor = Array.isArray(rawHeaderCursor) ? rawHeaderCursor[0] : rawHeaderCursor
   const cursor =
-    queryCursor !== null && queryCursor !== '__duplicate__' && queryCursor.trim() !== ''
+    queryCursor !== null && queryCursor.trim() !== ''
       ? queryCursor.trim()
       : typeof headerCursor === 'string' && headerCursor.trim() !== ''
         ? headerCursor.trim()

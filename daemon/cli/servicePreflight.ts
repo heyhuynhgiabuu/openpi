@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { normalizeAllowedOrigins, resolveDaemonBind } from '../bind'
 import { readDaemonConfig, type DaemonConfig } from '../daemonConfig'
+import { resolveReservedSocketPaths, validateLocalListeners } from '../localListeners'
 import { readMasterKeyEnvMeta } from '../envVars'
 import { parseMasterKeyMaterial, readMasterKeyFile } from '../keyFile'
 import { resolveConfiguredKeySource } from './pathsCommand'
@@ -48,7 +49,7 @@ export function runServicePreflight(opts: {
         parsedConfig.socketPath && !path.isAbsolute(parsedConfig.socketPath)
           ? path.resolve(opts.repoRoot, parsedConfig.socketPath)
           : parsedConfig.socketPath
-      resolveDaemonBind({
+      const primaryBind = resolveDaemonBind({
         host: parsedConfig.host,
         port: parsedConfig.port,
         socketPath,
@@ -58,6 +59,21 @@ export function runServicePreflight(opts: {
       normalizeAllowedOrigins(parsedConfig.allowedOrigins)
       if (parsedConfig.localAttachToken && !parsedConfig.socketPath) {
         errors.push('Invalid daemon.json: localAttachToken requires socketPath')
+      }
+      if (parsedConfig.localPort !== undefined || parsedConfig.localSocketPath !== undefined) {
+        const reserved = resolveReservedSocketPaths(opts.dataDir, {
+          env: opts.env,
+          platform: opts.platform,
+          includeControl: true,
+        })
+        validateLocalListeners({
+          localPort: parsedConfig.localPort,
+          localSocketPath: parsedConfig.localSocketPath,
+          primaryBind,
+          ...reserved,
+          platform: opts.platform,
+          requireParentDirExists: false,
+        })
       }
     } catch (err) {
       errors.push(`Invalid daemon.json: ${err instanceof Error ? err.message : String(err)}`)

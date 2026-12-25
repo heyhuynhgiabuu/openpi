@@ -113,15 +113,15 @@ describe('pair endpoint', () => {
 
 describe('bearer auth', () => {
   it('answers 401 without, with a garbage, and with a wrong token', async () => {
-    const noHeader = await fetch(`${base}/api/session-list`)
+    const noHeader = await fetch(`${base}/api/capabilities`)
     expect(noHeader.status).toBe(401)
 
-    const garbage = await fetch(`${base}/api/session-list`, {
+    const garbage = await fetch(`${base}/api/capabilities`, {
       headers: { authorization: 'Basic dXNlcjpwYXNz' },
     })
     expect(garbage.status).toBe(401)
 
-    const wrong = await fetch(`${base}/api/session-list`, {
+    const wrong = await fetch(`${base}/api/capabilities`, {
       headers: { authorization: `Bearer ${randomBytes(32).toString('base64url')}` },
     })
     expect(wrong.status).toBe(401)
@@ -130,24 +130,24 @@ describe('bearer auth', () => {
   it('authenticates a paired token and passes the device id to the handler', async () => {
     const token = await pairDevice()
     let seenDeviceId: number | null = null
-    handlers['session-list'] = async (context) => {
+    handlers.capabilities = async (context) => {
       seenDeviceId = context.deviceId
-      return { sessions: [] }
+      return { controlEnabled: false, hasActiveSession: false }
     }
 
-    const response = await fetch(`${base}/api/session-list`, {
+    const response = await fetch(`${base}/api/capabilities`, {
       headers: { authorization: `Bearer ${token}` },
     })
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ sessions: [] })
+    expect(await response.json()).toEqual({ controlEnabled: false, hasActiveSession: false })
     expect(seenDeviceId).toBeGreaterThan(0)
   })
 
   it('keeps the token working across requests (touch is transparent)', async () => {
     const token = await pairDevice()
-    handlers['gates'] = async () => ({ gates: [] })
+    handlers.health = async () => ({ ok: true })
     for (let round = 0; round < 2; round++) {
-      const response = await fetch(`${base}/api/gates`, {
+      const response = await fetch(`${base}/api/health`, {
         headers: { authorization: `Bearer ${token}` },
       })
       expect(response.status).toBe(200)
@@ -168,7 +168,7 @@ describe('allowlist enforcement', () => {
 
   it('answers 501 for allowlisted routes whose handler is not wired yet', async () => {
     const token = await pairDevice()
-    const response = await fetch(`${base}/api/turn-changes`, {
+    const response = await fetch(`${base}/api/health`, {
       headers: { authorization: `Bearer ${token}` },
     })
     expect(response.status).toBe(501)
@@ -176,16 +176,15 @@ describe('allowlist enforcement', () => {
   })
 
   it('caps request bodies and still answers 413', async () => {
-    handlers['gate-approve'] = async () => ({ ok: true })
     const token = await pairDevice()
-    const response = await fetch(`${base}/api/gates/g-1/approve`, {
+    const response = await fetch(`${base}/api/pty/ticket`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         origin: base,
         authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ gateToken: 'x'.repeat(24), blob: 'y'.repeat(80 * 1024) }),
+      body: JSON.stringify({ cwd: '/repo', blob: 'y'.repeat(80 * 1024) }),
     })
     expect(response.status).toBe(413)
     expect(await response.json()).toEqual({ error: 'body_too_large' })
