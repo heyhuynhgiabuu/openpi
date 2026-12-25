@@ -38,7 +38,7 @@ function isPushableGate(request: ExtensionUiRequest): boolean {
   ) {
     return true
   }
-  if (request.method === 'input' && request.title.startsWith(PREAPPLY_REVIEW_MARKER)) {
+  if (request.method === 'input' && request.placeholder?.startsWith(PREAPPLY_REVIEW_MARKER)) {
     return true
   }
   return false
@@ -83,7 +83,7 @@ export class PushService {
     readonly visible: boolean
     readonly focused: boolean
   }): void {
-    if (this.closed || params.role === 'viewer') return
+    if (this.closed || (params.role !== 'owner' && params.role !== 'operator')) return
     const now = this.now()
     let tabs = this.presence.get(params.deviceId)
     if (!tabs) {

@@ -13,6 +13,7 @@ import { GateRegistry } from '../server/remote/gates'
 import type { WebPushSendParams, WebPushSendResult } from '../server/remote/webPushSender'
 import { createAesGcmCredentialCipher } from '../daemon/credentialCipher'
 import { runMigrations } from '../server/session/sessionMigration'
+import { PREAPPLY_REVIEW_MARKER } from '../src/lib/extensionUiTypes'
 import { sendRaw, setupRpcTestServer } from './daemonRpcHarness'
 
 function makeValidSubKeys() {
@@ -92,6 +93,16 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
       expect(sent[0]?.payload).not.toContain('SECRET')
       expect(JSON.parse(sent[0]?.payload ?? '{}')).toMatchObject({ kind: 'gate' })
 
+      // `input` gate with PREAPPLY_REVIEW_MARKER on placeholder also triggers delayed push.
+      service.scheduleGatePush({
+        id: 'gate-preapply',
+        method: 'input',
+        title: 'Review patch',
+        placeholder: `${PREAPPLY_REVIEW_MARKER}v1`,
+      })
+      await vi.advanceTimersByTimeAsync(7_000)
+      expect(sent).toHaveLength(2)
+
       // Active owner tab suppresses push.
       service.updatePresence({
         deviceId: ownerId,
@@ -108,9 +119,9 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
         message: 'ls',
       })
       await vi.advanceTimersByTimeAsync(7_000)
-      expect(sent).toHaveLength(1)
+      expect(sent).toHaveLength(2)
 
-      // Clear owner presence; `needs_input` & `aborted` are skipped (no double-push), `done` fires & prunes 410.
+      // Clear owner presence; `needs_input` & `aborted` are skipped (no double-push), `finished` fires & prunes 410.
       service.updatePresence({
         deviceId: ownerId,
         role: 'owner',
@@ -137,7 +148,7 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
         createdAt: '2026-12-25T00:00:00Z',
       })
       await vi.advanceTimersByTimeAsync(7_000)
-      expect(sent).toHaveLength(1)
+      expect(sent).toHaveLength(2)
 
       nextResult = { ok: false, gone: true, status: 410, error: 'HTTP 410' }
       service.scheduleInboxPush({
@@ -150,7 +161,7 @@ describe('PushService delayed dispatch, presence suppression, and lifecycle', ()
         createdAt: '2026-12-25T00:00:00Z',
       })
       await vi.advanceTimersByTimeAsync(7_000)
-      expect(sent).toHaveLength(2)
+      expect(sent).toHaveLength(3)
       expect(await store.countForDevice(ownerId)).toBe(0)
 
       pending = false

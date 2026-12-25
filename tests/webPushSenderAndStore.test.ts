@@ -221,13 +221,22 @@ describe('PushStore encryption, caps, and device-role join', () => {
       })
       expect(rePair).toEqual({ ok: true })
 
-      // Viewer & revoked subscriptions are never returned by listDeliverableSubscriptions().
+      // Transferring another device's endpoint onto a device already at its 5-sub cap is rejected.
       await store2.upsertSubscription({
         deviceId: viewerId,
         endpoint: 'https://web.push.apple.com/viewer-sub',
         p256dh: sub.p256dh,
         auth: sub.auth,
       })
+      const transferOverflow = await store2.upsertSubscription({
+        deviceId: ownerId,
+        endpoint: 'https://web.push.apple.com/viewer-sub',
+        p256dh: sub.p256dh,
+        auth: sub.auth,
+      })
+      expect(transferOverflow).toEqual({ ok: false, reason: 'device_limit' })
+
+      // Viewer & revoked subscriptions are never returned by listDeliverableSubscriptions().
       await store2.upsertSubscription({
         deviceId: revokedId,
         endpoint: 'https://web.push.apple.com/revoked-sub',

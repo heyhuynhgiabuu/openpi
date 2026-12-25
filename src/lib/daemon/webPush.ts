@@ -62,6 +62,15 @@ export async function getWebPushStatus(client: DaemonClient): Promise<WebPushSta
  * `/sw.js`, subscribes PushManager with the daemon's VAPID public key, and saves the
  * subscription via `push.subscribe`.
  */
+function sameKeyBytes(existing: ArrayBuffer | null | undefined, expected: Uint8Array): boolean {
+  if (!existing || existing.byteLength !== expected.byteLength) return false
+  const view = new Uint8Array(existing)
+  for (let i = 0; i < expected.length; i += 1) {
+    if (view[i] !== expected[i]) return false
+  }
+  return true
+}
+
 export async function enableWebPush(client: DaemonClient): Promise<WebPushStatus> {
   if (!isBrowserPushSupported()) {
     throw new Error('Web Push is not supported in this browser.')
@@ -78,11 +87,16 @@ export async function enableWebPush(client: DaemonClient): Promise<WebPushStatus
   const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
   const ready = await navigator.serviceWorker.ready
   const activeReg = ready ?? registration
+  const expectedKey = base64UrlToUint8Array(status.vapidPublicKey)
   let subscription = await activeReg.pushManager.getSubscription()
+  if (subscription && !sameKeyBytes(subscription.options?.applicationServerKey, expectedKey)) {
+    await subscription.unsubscribe().catch(() => undefined)
+    subscription = null
+  }
   if (!subscription) {
     subscription = await activeReg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: base64UrlToUint8Array(status.vapidPublicKey),
+      applicationServerKey: expectedKey,
     })
   }
   const json = subscription.toJSON()
@@ -113,9 +127,12 @@ export async function disableWebPush(client: DaemonClient): Promise<void> {
     }
   }
   const endpoint = subscription?.endpoint
-  await client.rpc('push.unsubscribe', endpoint ? { endpoint } : {})
-  if (subscription) {
-    await subscription.unsubscribe().catch(() => undefined)
+  try {
+    await client.rpc('push.unsubscribe', endpoint ? { endpoint } : {})
+  } finally {
+    if (subscription) {
+      await subscription.unsubscribe().catch(() => undefined)
+    }
   }
 }
 

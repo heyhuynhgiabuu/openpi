@@ -74,6 +74,8 @@ export function WebBootstrap() {
 
   const unpair = (message?: string) => {
     connectAttempt += 1
+    stopPresence?.()
+    stopPresence = null
     const prevToken = token
     if (prevToken) {
       const cleanupClient = createDaemonClient({

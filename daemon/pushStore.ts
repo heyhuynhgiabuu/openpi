@@ -125,7 +125,7 @@ export class PushStore {
         'select id, device_id from push_subscriptions where endpoint = ?',
         params.endpoint
       )
-      if (!existing) {
+      if (!existing || Number(existing.device_id) !== params.deviceId) {
         const devCount = await tx.get<{ count: number }>(
           'select count(*) as count from push_subscriptions where device_id = ?',
           params.deviceId
@@ -133,6 +133,8 @@ export class PushStore {
         if (Number(devCount?.count ?? 0) >= MAX_PUSH_SUBS_PER_DEVICE) {
           return { ok: false as const, reason: 'device_limit' as const }
         }
+      }
+      if (!existing) {
         const totalCount = await tx.get<{ count: number }>(
           'select count(*) as count from push_subscriptions'
         )

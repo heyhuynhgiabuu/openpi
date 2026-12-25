@@ -51,7 +51,7 @@ export function buildPushRpcMethods(deps: PushRpcDeps): ReadonlyArray<[string, R
         maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
         schema: emptyObjectSchema,
         handler: async (_input, context) => {
-          if (context.role === 'viewer') {
+          if (context.role !== 'owner' && context.role !== 'operator') {
             return {
               supported: false,
               subscribed: false,
