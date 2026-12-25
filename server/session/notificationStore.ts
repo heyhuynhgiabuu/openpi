@@ -26,6 +26,10 @@ export interface NotificationInput {
   createdAt?: string
 }
 
+export interface NotificationStoreOptions {
+  readonly registeredWorkspacesOnly?: boolean
+}
+
 export interface NotificationStore {
   /** Insert a row, replacing the existing unread row for the same session+kind. */
   insert(input: NotificationInput): Promise<NotificationItem>
@@ -124,7 +128,16 @@ export async function deleteNotificationRowsBySessionPaths(
   )
 }
 
-export function createNotificationStore(db: SqliteDatabase): NotificationStore {
+const REGISTERED_WORKSPACE_CLAUSE =
+  'exists (select 1 from sessions s join workspaces w on w.path = s.workspace_path where s.path = notification_events.session_path and w.last_opened_at is not null)'
+
+export function createNotificationStore(
+  db: SqliteDatabase,
+  options?: NotificationStoreOptions
+): NotificationStore {
+  const regOnly = options?.registeredWorkspacesOnly === true
+  const regWhere = regOnly ? `where ${REGISTERED_WORKSPACE_CLAUSE}` : ''
+  const regAnd = regOnly ? `and ${REGISTERED_WORKSPACE_CLAUSE}` : ''
   const store: NotificationStore = {
     async insert(rawInput) {
       const input = validated(rawInput)
@@ -178,7 +191,7 @@ export function createNotificationStore(db: SqliteDatabase): NotificationStore {
 
     async list() {
       const rows = await db.all<RawNotificationRow>(
-        `select * from notification_events
+        `select * from notification_events ${regWhere}
          order by created_at desc, id desc
          limit ${NOTIFICATION_FEED_LIMIT}`
       )
@@ -187,7 +200,7 @@ export function createNotificationStore(db: SqliteDatabase): NotificationStore {
 
     async unreadCount() {
       const row = await db.get<{ count: number }>(
-        'select count(*) as count from notification_events where read_at is null'
+        `select count(*) as count from notification_events where read_at is null ${regAnd}`
       )
       return Number(row?.count ?? 0)
     },
@@ -198,7 +211,7 @@ export function createNotificationStore(db: SqliteDatabase): NotificationStore {
       return db.runCounted(
         `update notification_events
          set read_at = ?
-         where read_at is null and id in (${placeholders(ids.length)})`,
+         where read_at is null ${regAnd} and id in (${placeholders(ids.length)})`,
         new Date().toISOString(),
         ...ids
       )
@@ -206,7 +219,7 @@ export function createNotificationStore(db: SqliteDatabase): NotificationStore {
 
     async markAllRead() {
       return db.runCounted(
-        'update notification_events set read_at = ? where read_at is null',
+        `update notification_events set read_at = ? where read_at is null ${regAnd}`,
         new Date().toISOString()
       )
     },

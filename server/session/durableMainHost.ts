@@ -85,6 +85,7 @@ export function createDurableMainHost(
           egressProxy,
           runtime,
           uiGate,
+          isGateConversationAllowed: activityHost.isGateConversationAllowed,
           mcpOAuth,
           webSearchStore,
         })

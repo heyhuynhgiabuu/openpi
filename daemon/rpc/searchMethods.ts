@@ -5,7 +5,7 @@ import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, type RpcMethodSpec } from 
 
 export function buildSearchRpcMethods(deps: {
   readonly searchIndex: SessionSearchIndex
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
 }): ReadonlyArray<[string, RpcMethodSpec]> {
   return [
     [
@@ -20,10 +20,13 @@ export function buildSearchRpcMethods(deps: {
             query,
             workspacePath: normalizedWorkspace,
             limit,
+            registeredWorkspacesOnly: true,
           })
-          return {
-            hits: hits.filter((hit) => deps.isAuthorizedConversation(hit.conversationId)),
+          const authorizedHits = []
+          for (const hit of hits) {
+            if (await deps.isAuthorizedConversation(hit.conversationId)) authorizedHits.push(hit)
           }
+          return { hits: authorizedHits }
         },
       }),
     ],

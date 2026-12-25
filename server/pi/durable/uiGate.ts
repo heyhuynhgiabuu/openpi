@@ -75,12 +75,12 @@ export interface DurableUiGateController {
   rehydratePendingGates(ctx: Context): Promise<PendingUiGateSummary[]>
   /** Re-emit every live sleeping gate to UI/Remote (used on renderer reload & RemoteHost enable). */
   replayPendingGates(ctx: Context): Promise<PendingUiGateSummary[]>
-  /** Prune non-sleeping gates (e.g. after `harness.abort`) and emit `onGateClosed` for removed ones. */
+  /** Prune non-sleeping gates and emit `onGateClosed` for removed ones. */
   prunePendingGates(ctx: Context): Promise<PendingUiGateSummary[]>
 }
-
 export function createDurableUiGateController(deps: {
   getHarness: () => Harness | null
+  isGateConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
   onGateOpened?: (gate: PendingUiGateSummary) => void
   onGateClosed?: (gate: PendingUiGateSummary) => void
   onGrantConversation?: (conversationId: number, grant: PolicyGrantMeta) => Promise<void> | void
@@ -88,7 +88,14 @@ export function createDurableUiGateController(deps: {
   onSkipPreApplyTurn?: (conversationId: number) => Promise<void> | void
 }): DurableUiGateController {
   const emittedInProcess = new Map<string, PendingUiGateSummary>()
-
+  const isAllowed = async (id: number): Promise<boolean> => {
+    if (!deps.isGateConversationAllowed) return true
+    try {
+      return Boolean(await deps.isGateConversationAllowed(id))
+    } catch {
+      return false
+    }
+  }
   async function pruneAndList(ctx: Context): Promise<PendingUiGateSummary[]> {
     const harness = deps.getHarness()
     if (!harness) return []
@@ -104,11 +111,8 @@ export function createDurableUiGateController(deps: {
         Number.isSafeInteger(record.taskId) && record.taskId > 0
           ? await harness.getTask(rec.taskIdOf(record.taskId), ctx)
           : undefined
-      if (!summary || rec.isGateTaskStale(task, record.signalKey)) {
-        stale.push({ record, summary })
-        continue
-      }
-      active.push(summary)
+      if (!summary || rec.isGateTaskStale(task, record.signalKey)) stale.push({ record, summary })
+      else active.push(summary)
     }
 
     if (stale.length > 0) {
@@ -199,7 +203,7 @@ export function createDurableUiGateController(deps: {
       const snap = await harness.snapshot(PendingUiGatesDoc, ctx)
       const preview =
         snap && Object.hasOwn(snap.gates, response.id) ? snap.gates[response.id] : undefined
-      if (!preview) return false
+      if (!preview || !(await isAllowed(preview.conversationId))) return false
 
       const previewSummary = rec.decodeGateRecord(preview)
       const previewGrant = rec.decodeGrantMeta(preview.grantMetaJson)
@@ -226,13 +230,8 @@ export function createDurableUiGateController(deps: {
       const outcome = await harness.commit(async (tx) => {
         const doc = await tx.doc(PendingUiGatesDoc)
         const stored = Object.hasOwn(doc.gates, response.id) ? doc.gates[response.id] : undefined
-        if (!stored) {
-          return {
-            delivered: false,
-            mainSummary: null as PendingUiGateSummary | null,
-            wakeQueue: [] as SiblingWakeEntry[],
-          }
-        }
+        if (!stored)
+          return { delivered: false, mainSummary: null, wakeQueue: [] as SiblingWakeEntry[] }
         const result = await tx.signal(
           rec.taskIdOf(stored.taskId),
           UiGateResponseSignal,
@@ -266,7 +265,8 @@ export function createDurableUiGateController(deps: {
           },
           outcome.wakeQueue,
           closedSummaries,
-          ctx
+          ctx,
+          isAllowed
         )
       }
 
@@ -286,12 +286,15 @@ export function createDurableUiGateController(deps: {
 
   async function emitActiveGates(ctx: Context, force: boolean): Promise<PendingUiGateSummary[]> {
     const active = await pruneAndList(ctx)
+    const allowed: PendingUiGateSummary[] = []
     for (const gate of active) {
+      if (!(await isAllowed(gate.conversationId))) continue
+      allowed.push(gate)
       if (force || !emittedInProcess.has(gate.gateId)) {
         emittedInProcess.set(gate.gateId, gate)
         deps.onGateOpened?.(gate)
       }
     }
-    return active
+    return allowed
   }
 }

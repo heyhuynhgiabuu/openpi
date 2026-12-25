@@ -15,7 +15,7 @@ import type { SessionIndexStore } from './sessionIndex'
 export interface DurableActivityDeps {
   getHarness: () => Promise<MultiDurableHarness>
   sessionIndex: SessionIndexStore
-  /** Optional opener for authorized sessions with rehydrated gates after app restart. */
+  isTargetAllowed?: (targetConversationId: number) => boolean | Promise<boolean>
   ensureConversationOpen?: (
     harness: MultiDurableHarness,
     conversationId: number
@@ -56,13 +56,6 @@ const MAX_TRACKED_IDLE = 16
 
 const keepStatus = (status: ActivityStatus | undefined): boolean =>
   status !== undefined && status !== 'idle'
-
-// Agent inbox: reduce every conversation the user opened this run into one
-// activity status each; the tracker subscribes through the harness so a run
-// keeps reporting after the user switches away. Bounding to opened
-// conversations matters: listOpenConversationIds also covers imported/migrated
-// JSONL sessions, and a watch pages transcripts — hundreds of them would be
-// expensive for entries nobody can see.
 export function createDurableActivity(deps: DurableActivityDeps): DurableActivity {
   const tracker: ActivityTracker = createActivityTracker({
     subscribe: (conversationId, onEvent) =>
@@ -138,20 +131,24 @@ export function createDurableActivity(deps: DurableActivityDeps): DurableActivit
     conversationId: number,
     harness: MultiDurableHarness
   ): Promise<number | null> => {
-    if (harness.listOpenConversationIds().includes(conversationId)) return conversationId
+    const check = async (target: number | null): Promise<number | null> =>
+      target !== null && (!deps.isTargetAllowed || (await deps.isTargetAllowed(target)))
+        ? target
+        : null
+    if (harness.listOpenConversationIds().includes(conversationId)) return check(conversationId)
     const sessionPath = durableSessionPath(conversationId)
     if (deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)) return null
     if (
       typeof deps.sessionIndex.isAuthorizedDurableSession === 'function' &&
       deps.sessionIndex.isAuthorizedDurableSession(sessionPath)
     ) {
-      return conversationId
+      return check(conversationId)
     }
     const root = deps.sessionIndex.getDurableRootConversationId(sessionPath)
-    if (root !== null) return root
+    if (root !== null) return check(root)
     if (typeof harness.resolveSubagentOwnership === 'function') {
       const owned = await harness.resolveSubagentOwnership(conversationId).catch(() => null)
-      return owned?.rootConversationId ?? null
+      return check(owned?.rootConversationId ?? null)
     }
     return null
   }

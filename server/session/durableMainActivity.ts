@@ -4,9 +4,11 @@
  * durableMainHost.ts under the 300-LOC file budget.
  */
 import path from 'node:path'
+import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import type { ExtensionUiContext } from '../../src/lib/extensionUiTypes'
 import type { SidecarMessage } from '../pi/hostProtocol'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
+import { resolveSubagentOwnershipInStore } from '../pi/durable/subagentOwnership'
 import { durableSessionPath } from './durablePath'
 import { createDurableActivity, type DurableActivity } from './durableActivity'
 import { createMainExtensionUiGate, type MainExtensionUiGate } from './durableMainUiGate'
@@ -16,9 +18,8 @@ import type { SessionIndexStore } from './sessionIndex'
 
 export interface DurableMainActivity {
   activity: DurableActivity
-  /** The global review/policy prompt gate; prompt open/close also feeds the activity tracker. */
   uiGate: MainExtensionUiGate
-  /** Re-subscribe to the wanted subset of the harness's open conversations. */
+  isGateConversationAllowed: (conversationId: number) => Promise<boolean>
   resync: (harness: MultiDurableHarness) => void
   snapshot: () => ReturnType<DurableActivity['snapshot']>
   markAllViewed: () => void
@@ -36,9 +37,40 @@ export function createDurableMainActivity(deps: {
   hostDeps: DurableMainHostDeps
   emitSidecarMessage: (message: SidecarMessage) => void
 }): DurableMainActivity {
+  const isGateConversationAllowed = async (conversationId: number): Promise<boolean> => {
+    if (!deps.hostDeps.isWorkspaceRegistered) return true
+    const sessionPath = durableSessionPath(conversationId)
+    let rootId: number | null = null
+    if (deps.sessionIndex.isAuthorizedDurableSession(sessionPath)) {
+      rootId = conversationId
+    } else {
+      const owned = await resolveSubagentOwnershipInStore(
+        deps.hostDeps.unifiedDb.storage,
+        conversationId,
+        BACKGROUND_CONTEXT
+      ).catch(() => null)
+      rootId = owned?.rootConversationId ?? null
+    }
+    if (rootId === null) return false
+    const rootPath = durableSessionPath(rootId)
+    if (
+      !deps.sessionIndex.isAuthorizedDurableSession(rootPath) ||
+      deps.sessionIndex.isDurableSessionArchivedOrDeleted(rootPath)
+    ) {
+      return false
+    }
+    const wsPath = deps.sessionIndex.getDurableWorkspacePath(rootPath)
+    if (!wsPath) return false
+    try {
+      return Boolean(await deps.hostDeps.isWorkspaceRegistered(wsPath))
+    } catch {
+      return false
+    }
+  }
   const activity = createDurableActivity({
     getHarness: deps.getHarness,
     sessionIndex: deps.sessionIndex,
+    isTargetAllowed: (target) => isGateConversationAllowed(target),
     ensureConversationOpen: (harness, id) =>
       ensureAuthorizedConversationOpen(id, harness, deps.sessionIndex),
     onUpdate: (entry) => deps.hostDeps.onActivityUpdate?.(entry),
@@ -94,29 +126,33 @@ export function createDurableMainActivity(deps: {
   const uiGate = createMainExtensionUiGate({
     emitSidecarMessage: deps.emitSidecarMessage,
     log: deps.hostDeps.log,
+    isGateConversationAllowed,
     onPrompt: (id, phase, request) => activity.onPrompt(id, phase, request.title),
     resolveGateContext,
   })
   uiGate.bindDurableResolver(async (response) => {
     const harness = await deps.getHarness().catch(() => null)
     if (!harness) return false
-    const admitIds = new Set<number>()
     const knownId = uiGate.getDurableGateConversationId(response.id)
-    if (knownId !== undefined) admitIds.add(knownId)
-    if (knownId === undefined || response.rememberScope === 'always') {
-      const pending = await harness.listPendingUiGates().catch(() => [])
-      for (const gate of pending) {
-        if (response.rememberScope === 'always' || gate.gateId === response.id) {
-          admitIds.add(gate.conversationId)
-        }
-      }
+    const needPending = knownId === undefined || response.rememberScope === 'always'
+    const pending = needPending ? await harness.listPendingUiGates().catch(() => []) : []
+    const targetId = knownId ?? pending.find((gate) => gate.gateId === response.id)?.conversationId
+    if (targetId === undefined || !(await isGateConversationAllowed(targetId))) return false
+    const admitIds = new Set<number>([targetId])
+    if (response.rememberScope === 'always') {
+      for (const gate of pending) admitIds.add(gate.conversationId)
     }
-    await Promise.all([...admitIds].map((id) => activity.admitConversation(id).catch(() => false)))
+    const allowedIds: number[] = []
+    for (const id of admitIds) {
+      if (id === targetId || (await isGateConversationAllowed(id))) allowedIds.push(id)
+    }
+    await Promise.all(allowedIds.map((id) => activity.admitConversation(id).catch(() => false)))
     return harness.resolveUiGate(response)
   })
   return {
     activity,
     uiGate,
+    isGateConversationAllowed,
     resync: activity.resync,
     snapshot: activity.snapshot,
     markAllViewed: activity.markAllViewed,

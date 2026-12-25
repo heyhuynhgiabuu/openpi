@@ -39,9 +39,17 @@ export async function loadDurableSessionMeta(
   return map
 }
 
+export interface ArchivedSessionFilter {
+  readonly registeredWorkspacesOnly?: boolean
+}
+
 export async function listArchivedDurableSessions(
-  db: SqliteDatabase
+  db: SqliteDatabase,
+  filter?: ArchivedSessionFilter
 ): Promise<Array<{ path: string; title: string; workspacePath: string; archivedAt: string }>> {
+  const registeredClause = filter?.registeredWorkspacesOnly
+    ? 'and exists (select 1 from workspaces w where w.path = sessions.workspace_path and w.last_opened_at is not null)'
+    : ''
   const rows = await db.all<{
     path: string
     title: string
@@ -53,6 +61,7 @@ export async function listArchivedDurableSessions(
        and archived_at is not null
        and deleted_at is null
        and is_branch_head = 1
+       ${registeredClause}
      order by archived_at desc`
   )
   return rows.map((row) => ({

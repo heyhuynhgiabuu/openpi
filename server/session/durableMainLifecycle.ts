@@ -60,6 +60,8 @@ export async function openMainMultiHarness(deps: {
   permissionStore?: PermissionStore
   resolveConversationReadOnlyDirs?: (cid: number, rootId?: number) => readonly string[]
   sessionSearchIndex?: SessionSearchIndex
+  isAuthorizedSessionSearchConversation?: (conversationId: number) => boolean | Promise<boolean>
+  isGateConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
   webSearchStore?: WebSearchStore
@@ -85,15 +87,13 @@ export async function openMainMultiHarness(deps: {
     sessionSearch: deps.sessionSearchIndex
       ? {
           searchIndex: deps.sessionSearchIndex,
-          getWorkspacePath: (conversationId) =>
-            deps.sessionIndex.getDurableWorkspacePath(durableSessionPath(conversationId)),
-          isAuthorizedConversation: (conversationId) => {
-            const sessionPath = durableSessionPath(conversationId)
-            return (
-              deps.sessionIndex.isAuthorizedDurableSession(sessionPath) &&
-              !deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-            )
-          },
+          getWorkspacePath: (id) =>
+            deps.sessionIndex.getDurableWorkspacePath(durableSessionPath(id)),
+          isAuthorizedConversation:
+            deps.isAuthorizedSessionSearchConversation ??
+            ((id) =>
+              deps.sessionIndex.isAuthorizedDurableSession(durableSessionPath(id)) &&
+              !deps.sessionIndex.isDurableSessionArchivedOrDeleted(durableSessionPath(id))),
         }
       : undefined,
     artifactStore: deps.artifactStore,
@@ -121,6 +121,7 @@ export async function openMainMultiHarness(deps: {
     }),
     onUiGateOpened: (gate) => deps.uiGate.onDurableGateOpened(gate),
     onUiGateClosed: (gate) => deps.uiGate.onDurableGateClosed(gate),
+    isGateConversationAllowed: deps.isGateConversationAllowed,
     onReport: (r) =>
       deps.log(
         r.kind === 'task_interrupted' ? 'warn' : 'error',
@@ -135,17 +136,18 @@ export function metaForDurableConversation(
   sessionIndex: SessionIndexStore
 ): ConversationViewMeta {
   if (active && active.conversationId === conversationId) {
+    const m = active.model
     return {
       sessionId: active.sessionId,
       sessionName: active.sessionName,
       cwd: active.cwd,
-      model: active.model
+      model: m
         ? {
-            provider: active.model.provider,
-            modelId: active.model.id,
-            name: active.model.name,
-            reasoning: active.model.reasoning,
-            contextWindow: active.model.contextWindow,
+            provider: m.provider,
+            modelId: m.id,
+            name: m.name,
+            reasoning: m.reasoning,
+            contextWindow: m.contextWindow,
           }
         : null,
       thinkingLevel: active.thinkingLevel,
@@ -194,13 +196,12 @@ export async function runDurableStartupMigrations(deps: {
     const fallbackModel = chosen
       ? { provider: chosen.provider, modelId: chosen.modelId }
       : { provider: 'anthropic', modelId: 'claude-sonnet-4-20250514' }
-    const harness = await deps.getHarness()
     await migrateJsonlSessionsOnce({
       agentDir: deps.getAgentDir(),
       sessionIndex: deps.sessionIndex,
-      multiHarness: harness,
+      multiHarness: await deps.getHarness(),
       defaultModel: fallbackModel,
-      log: (level, text) => deps.log(level, text),
+      log: deps.log,
     })
   } catch (error) {
     deps.log(

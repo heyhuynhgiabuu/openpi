@@ -21,6 +21,10 @@ import type { ArtifactStore } from '../server/services/artifactStore'
 import type { HeadlessCipherSource } from './keyFile'
 import { buildDaemonRpcDispatcher } from './rpc'
 import { resolveAuthorizedCwdOrNull } from './rpc/authorizedCwd'
+import {
+  isRegisteredDaemonConversation,
+  isRegisteredDurableSession,
+} from './rpc/registeredConversation'
 import type { RpcMethodSpec } from './rpc/types'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import type { DaemonUploadStore } from './uploadStore'
@@ -54,20 +58,16 @@ export interface DaemonRemoteWiringDeps {
 export function isAuthorizedWritableSession(
   sessionIndex: SessionIndexStore,
   conversationId: number
-): boolean {
-  const sessionPath = `durable://${conversationId}`
-  return (
-    sessionIndex.isAuthorizedDurableSession(sessionPath) &&
-    !sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-  )
+): Promise<boolean> {
+  return isRegisteredDurableSession(sessionIndex, conversationId, { requireActive: true })
 }
 
-export function isAuthorizedLocalAttachmentSession(
+export async function isAuthorizedLocalAttachmentSession(
   sessionIndex: SessionIndexStore,
   conversationId: number
-): boolean {
+): Promise<boolean> {
   return (
-    isAuthorizedWritableSession(sessionIndex, conversationId) &&
+    (await isAuthorizedWritableSession(sessionIndex, conversationId)) &&
     !isRemoteWorkspaceKey(sessionIndex.getDurableWorkspacePath(`durable://${conversationId}`))
   )
 }
@@ -111,7 +111,7 @@ export function buildDaemonRpc(deps: DaemonRemoteWiringDeps): RemoteRpcDispatche
     onReviewSeenChanged: deps.onReviewSeenChanged,
     extraMethods: deps.extraRpcMethods,
     isConversationAuthorized: (conversationId) =>
-      deps.host.isConversationAuthorized(conversationId),
+      isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId),
     onAudit: (line) => deps.log('info', line),
   })
 }

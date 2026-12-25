@@ -106,6 +106,7 @@ describe('daemon/runtime (in-process)', () => {
       dataDir,
       port: 0,
       controlEnabled: true,
+      workspaces: [wsDir],
       allowedOrigins: ['https://ui.openpi.test'],
       trustProxy: true,
       env: { COCA_KEY_FILE: keyFile, HOME: dataDir },

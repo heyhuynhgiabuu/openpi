@@ -64,9 +64,11 @@ export async function wakeSiblingGates<
   tokens: SiblingWakeTokens<TState, TSignal>,
   entries: readonly SiblingWakeEntry[],
   closedSummaries: PendingUiGateSummary[],
-  ctx: Context
+  ctx: Context,
+  isConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
 ): Promise<void> {
   for (const { sibling, response } of entries) {
+    if (isConversationAllowed && !(await isConversationAllowed(sibling.conversationId))) continue
     const closed = await harness.commit(async (tx) => {
       const doc = await tx.doc(tokens.gatesDoc)
       if (!Object.hasOwn(doc.gates, sibling.gateId)) return null

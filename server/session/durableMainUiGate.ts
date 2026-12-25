@@ -41,6 +41,7 @@ interface PendingEntry {
 export function createMainExtensionUiGate(deps: {
   emitSidecarMessage: (message: SidecarMessage) => void
   log: (level: 'info' | 'warn' | 'error', text: string) => void
+  isGateConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
   /** Reports a prompt open/close to the activity tracker, scoped by conversation. */
   onPrompt?: (
     conversationId: number | undefined,
@@ -52,6 +53,8 @@ export function createMainExtensionUiGate(deps: {
 }): MainExtensionUiGate {
   const pendingUi = new Map<string, PendingEntry>()
   const durableGates = new Map<string, PendingUiGateSummary>()
+  const inFlightOpens = new Map<string, symbol>()
+  let openGeneration = 0
   let resolveDurable: ((response: ExtensionUiResponse) => Promise<boolean>) | null = null
 
   const emitPromptEvent = (
@@ -103,46 +106,67 @@ export function createMainExtensionUiGate(deps: {
     return rawAsk(request, signal, conversationId)
   }
 
-  return {
-    ask,
-
-    onDurableGateOpened(gate: PendingUiGateSummary): void {
-      durableGates.set(gate.gateId, gate)
-      const withFallbackContext = (req: ExtensionUiRequest): ExtensionUiRequest =>
-        req.context ? req : { ...req, context: { conversationId: gate.conversationId } }
-      emitPromptEvent('start', gate.request, gate.conversationId)
-      if (!deps.resolveGateContext || gate.request.context) {
+  const admitAndEmitGate = (gate: PendingUiGateSummary): void => {
+    durableGates.set(gate.gateId, gate)
+    const withFallbackContext = (req: ExtensionUiRequest): ExtensionUiRequest =>
+      req.context ? req : { ...req, context: { conversationId: gate.conversationId } }
+    emitPromptEvent('start', gate.request, gate.conversationId)
+    if (!deps.resolveGateContext || gate.request.context) {
+      deps.emitSidecarMessage({
+        type: 'extension_ui_request',
+        request: withFallbackContext(gate.request),
+      })
+      return
+    }
+    void deps
+      .resolveGateContext(gate.conversationId)
+      .then((context) => {
+        if (!durableGates.has(gate.gateId)) return
+        const enriched: ExtensionUiRequest = context
+          ? {
+              ...gate.request,
+              context: {
+                ...context,
+                conversationId: context.conversationId ?? gate.conversationId,
+              },
+            }
+          : withFallbackContext(gate.request)
+        deps.emitSidecarMessage({ type: 'extension_ui_request', request: enriched })
+      })
+      .catch(() => {
+        if (!durableGates.has(gate.gateId)) return
         deps.emitSidecarMessage({
           type: 'extension_ui_request',
           request: withFallbackContext(gate.request),
         })
+      })
+  }
+
+  return {
+    ask,
+
+    onDurableGateOpened(gate: PendingUiGateSummary): void {
+      if (deps.isGateConversationAllowed) {
+        const gen = openGeneration
+        const token = Symbol()
+        inFlightOpens.set(gate.gateId, token)
+        void Promise.resolve()
+          .then(() => deps.isGateConversationAllowed?.(gate.conversationId))
+          .catch(() => false)
+          .then((allowed) => {
+            if (gen !== openGeneration || inFlightOpens.get(gate.gateId) !== token) return
+            inFlightOpens.delete(gate.gateId)
+            if (!allowed) return
+            admitAndEmitGate(gate)
+          })
         return
       }
-      void deps
-        .resolveGateContext(gate.conversationId)
-        .then((context) => {
-          if (!durableGates.has(gate.gateId)) return
-          const enriched: ExtensionUiRequest = context
-            ? {
-                ...gate.request,
-                context: {
-                  ...context,
-                  conversationId: context.conversationId ?? gate.conversationId,
-                },
-              }
-            : withFallbackContext(gate.request)
-          deps.emitSidecarMessage({ type: 'extension_ui_request', request: enriched })
-        })
-        .catch(() => {
-          if (!durableGates.has(gate.gateId)) return
-          deps.emitSidecarMessage({
-            type: 'extension_ui_request',
-            request: withFallbackContext(gate.request),
-          })
-        })
+      admitAndEmitGate(gate)
     },
 
     onDurableGateClosed(gate: PendingUiGateSummary): void {
+      inFlightOpens.delete(gate.gateId)
+      if (deps.isGateConversationAllowed && !durableGates.has(gate.gateId)) return
       durableGates.delete(gate.gateId)
       emitPromptEvent('end', gate.request, gate.conversationId)
     },
@@ -195,6 +219,8 @@ export function createMainExtensionUiGate(deps: {
         clearTimeout(entry.timer)
         entry.resolve({ id, cancelled: true })
       }
+      openGeneration += 1
+      inFlightOpens.clear()
       durableGates.clear()
     },
   }

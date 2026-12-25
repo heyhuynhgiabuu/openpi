@@ -31,6 +31,7 @@ import {
 import type { DaemonBindSpec } from './bind'
 import { knownProtectedDataRoots } from './hostConfig'
 import { ensureLocalAttachToken } from './localAttach'
+import { isRegisteredDurableSession, isWorkspaceRegistered } from './rpc/registeredConversation'
 import type { DaemonUiEventController } from './runtimeUiEvents'
 import { validateLocalWorkspacePath } from './workspaceGuard'
 
@@ -84,7 +85,9 @@ export async function openDaemonCoreStores(params: {
   await initAgentReviewStore({ db: unifiedDb.db, dataDir: params.dataDir, log: params.log })
   const sessionSearchIndex = createSessionSearchIndex(unifiedDb.db)
   const artifactStore = createArtifactStore(unifiedDb.db)
-  const notificationStore = createNotificationStore(unifiedDb.db)
+  const notificationStore = createNotificationStore(unifiedDb.db, {
+    registeredWorkspacesOnly: true,
+  })
   const remoteTargetStore = createRemoteTargetStore(
     unifiedDb.db,
     path.join(params.dataDir, 'ssh_known_hosts')
@@ -171,6 +174,9 @@ export function createDaemonHostAndHub(params: {
       return dir ? [dir] : []
     },
     sessionSearchIndex: params.stores.sessionSearchIndex,
+    isAuthorizedSessionSearchConversation: (id) =>
+      isRegisteredDurableSession(params.stores.sessionIndex, id, { requireActive: true }),
+    isWorkspaceRegistered: (wsPath) => isWorkspaceRegistered(params.stores.unifiedDb.db, wsPath),
     artifactStore: params.stores.artifactStore,
     getAgentDir: () => params.agentDir,
     emitSidecarMessage: (msg) => params.uiEvents.handleRuntimeMessage(msg, () => hostRef),

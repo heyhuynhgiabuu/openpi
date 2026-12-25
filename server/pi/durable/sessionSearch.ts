@@ -7,7 +7,7 @@ export const COCA_SEARCH_EXTENSION = 'coca.search'
 export interface SessionSearchToolDeps {
   readonly searchIndex: SessionSearchIndex
   readonly getWorkspacePath: (conversationId: number) => string | null
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
 }
 
 /**
@@ -37,7 +37,7 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
     }),
     execute: async (params, api) => {
       const convId = Number(api.conversationId)
-      if (!deps.isAuthorizedConversation(convId)) {
+      if (!(await deps.isAuthorizedConversation(convId))) {
         return {
           output: [
             { type: 'text', text: 'Current conversation is not authorized to search sessions.' },
@@ -67,11 +67,15 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
         queryInput.workspacePath = callerWs
       }
       const hits = await deps.searchIndex.search(queryInput)
-      const filtered = hits.filter(
-        (hit) =>
-          deps.isAuthorizedConversation(hit.conversationId) &&
+      const filtered = []
+      for (const hit of hits) {
+        if (
+          (await deps.isAuthorizedConversation(hit.conversationId)) &&
           (scope === 'conversation' || deps.getWorkspacePath(hit.conversationId) === callerWs)
-      )
+        ) {
+          filtered.push(hit)
+        }
+      }
       const text =
         filtered.length === 0
           ? 'No matching session entries found.'
@@ -102,7 +106,7 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
     }),
     execute: async (params, api) => {
       const callerId = Number(api.conversationId)
-      if (!deps.isAuthorizedConversation(callerId)) {
+      if (!(await deps.isAuthorizedConversation(callerId))) {
         return {
           output: [
             { type: 'text', text: 'Current conversation is not authorized to read sessions.' },
@@ -111,7 +115,7 @@ export function createCocaSearchExtension(deps: SessionSearchToolDeps) {
         }
       }
       const targetId = params.conversationId ?? callerId
-      if (!deps.isAuthorizedConversation(targetId)) {
+      if (!(await deps.isAuthorizedConversation(targetId))) {
         return {
           output: [{ type: 'text', text: `Conversation ${targetId} is not authorized.` }],
           isError: true,

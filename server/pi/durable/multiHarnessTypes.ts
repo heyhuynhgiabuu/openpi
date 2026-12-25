@@ -105,23 +105,15 @@ export interface MultiDurableHarnessOptions {
   egressProxy?: EgressProxyHandle
   isStrictHomeReadsEnabled?: () => boolean
   resolveConversationReadOnlyDirs?: (convId: number, rootConvId?: number) => readonly string[]
-  /** Report callback for faulted/interrupted durable tasks. */
   onReport?: (report: Report) => void
-  /** Called when a durable `beforeTool` gate parks (or rehydrates on restart). */
   onUiGateOpened?: (gate: PendingUiGateSummary) => void
-  /** Called when a durable `beforeTool` gate is resolved via signal. */
   onUiGateClosed?: (gate: PendingUiGateSummary) => void
-  /** Initial local workspace path for loading trusted project MCP/codemode config. */
+  isGateConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
   initialWorkspacePath?: string | null
-  /** Main-process permission store (global defaults + rule table). */
   permissionStore?: PermissionStore
-  /** Optional provider of archived/deleted conversation IDs to pre-abort before rehydrating gates. */
   listInactiveConversationIds?: () => Promise<number[]> | number[]
-  /** Optional store backing the `coca.artifact` durable extension. */
   artifactStore?: ArtifactStore
-  /** Optional desktop-owned OAuth hooks for HTTP MCP servers. */
   mcpOAuth?: DurableMcpOAuthHooks
-  /** Optional `coca.search` SQLite FTS5 session recall wiring. */
   sessionSearch?: SessionSearchToolDeps
 }
 

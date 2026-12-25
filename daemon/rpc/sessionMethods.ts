@@ -8,6 +8,10 @@ import type { SessionIndexStore } from '../../server/session/sessionIndex'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import type { DaemonUiEventController } from '../runtimeUiEvents'
 import { validateLocalWorkspacePath } from '../workspaceGuard'
+import {
+  isRegisteredDaemonConversation,
+  isRegisteredDurableSession,
+} from './registeredConversation'
 import { createDurableLifecycleHandlers } from './sessionLifecycle'
 import { buildCreateWorktreeSessionMethod } from './sessionWorktree'
 import { DEFAULT_RPC_MAX_BODY_BYTES, defineRpcMethod, RpcError, type RpcMethodSpec } from './types'
@@ -60,6 +64,11 @@ export function buildSessionRpcMethods(
     defineRpcMethod({ access: 'mutate', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
   const admin = <T extends z.ZodTypeAny>(schema: T, handler: RpcMethodSpec<T>['handler']) =>
     defineRpcMethod({ access: 'admin', maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES, schema, handler })
+  const requireReadable = async (conversationId: number) => {
+    if (!(await isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId))) {
+      throw new RpcError(404, 'not_found')
+    }
+  }
 
   return [
     ['app.info', read(z.object({}).strict(), () => ({ name: 'Coca', version: deps.version }))],
@@ -103,11 +112,17 @@ export function buildSessionRpcMethods(
     ],
     [
       'sessions.list',
-      read(sessionListOptionsSchema, (options) => deps.sessionIndex.listSessions(options)),
+      read(sessionListOptionsSchema, (options) =>
+        deps.sessionIndex.listSessions(options, undefined, undefined, {
+          registeredWorkspacesOnly: true,
+        })
+      ),
     ],
     [
       'sessions.listArchived',
-      read(z.object({}).strict(), () => deps.sessionIndex.listArchivedDurableSessions()),
+      read(z.object({}).strict(), () =>
+        deps.sessionIndex.listArchivedDurableSessions({ registeredWorkspacesOnly: true })
+      ),
     ],
     [
       'sessions.defaultDefaults',
@@ -127,7 +142,8 @@ export function buildSessionRpcMethods(
       'sessions.openMeta',
       read(
         z.object({ conversationId: convIdSchema, requireActive: z.boolean().optional() }).strict(),
-        ({ conversationId, requireActive }) => {
+        async ({ conversationId, requireActive }) => {
+          await requireReadable(conversationId)
           if (
             requireActive &&
             deps.sessionIndex.isDurableSessionArchivedOrDeleted(durableSessionPath(conversationId))
@@ -177,7 +193,12 @@ export function buildSessionRpcMethods(
       'sessions.rename',
       mutate(
         z.object({ conversationId: convIdSchema, name: z.string().max(200) }).strict(),
-        ({ conversationId, name }) => deps.host.renameConversation(conversationId, name)
+        async ({ conversationId, name }) => {
+          if (!(await isRegisteredDurableSession(deps.sessionIndex, conversationId))) {
+            throw new RpcError(404, 'not_found')
+          }
+          return deps.host.renameConversation(conversationId, name)
+        }
       ),
     ],
     ['sessions.archive', mutate(sessionPathsSchema, ({ paths }) => lifecycle.archive(paths))],
@@ -194,9 +215,7 @@ export function buildSessionRpcMethods(
           })
           .strict(),
         async ({ conversationId, limit, beforeEntryId }) => {
-          if (!(await deps.host.isConversationAuthorized(conversationId))) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireReadable(conversationId)
           return deps.host.getSessionHistoryPage(conversationId, { limit, beforeEntryId })
         }
       ),
@@ -212,9 +231,7 @@ export function buildSessionRpcMethods(
           })
           .strict(),
         async ({ conversationId, beforeEntryId, limit }) => {
-          if (!(await deps.host.isConversationAuthorized(conversationId))) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireReadable(conversationId)
           return deps.host.loadOlderEntries(conversationId, beforeEntryId, limit)
         }
       ),
@@ -224,9 +241,7 @@ export function buildSessionRpcMethods(
       read(
         z.object({ conversationId: convIdSchema, leafId: z.string().optional() }).strict(),
         async ({ conversationId, leafId }) => {
-          if (!(await deps.host.isConversationAuthorized(conversationId))) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireReadable(conversationId)
           return deps.host.getSessionTree(conversationId, leafId)
         }
       ),
@@ -236,18 +251,17 @@ export function buildSessionRpcMethods(
       read(
         z.object({ conversationId: convIdSchema, leafId: z.string().optional() }).strict(),
         async ({ conversationId, leafId }) => {
-          if (!(await deps.host.isConversationAuthorized(conversationId))) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireReadable(conversationId)
           return deps.host.getSessionTrajectory(conversationId, leafId)
         }
       ),
     ],
     [
       'sessions.stats',
-      read(z.object({ conversationId: convIdSchema }).strict(), ({ conversationId }) =>
-        deps.host.getConversationStats(conversationId)
-      ),
+      read(z.object({ conversationId: convIdSchema }).strict(), async ({ conversationId }) => {
+        await requireReadable(conversationId)
+        return deps.host.getConversationStats(conversationId)
+      }),
     ],
   ]
 }

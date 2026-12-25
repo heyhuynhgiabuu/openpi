@@ -2,6 +2,10 @@ import { z } from 'zod'
 import { MAX_PROMPT_IMAGES, promptImageSchema, setOrchestratorSchema } from '../../src/lib/ipc'
 import { durableSessionPath } from '../../server/session/durablePath'
 import { UPLOAD_ID_RE, type DaemonUploadStore } from '../uploadStore'
+import {
+  isRegisteredDaemonConversation,
+  isRegisteredDurableSession,
+} from './registeredConversation'
 import type { SessionRpcDeps } from './sessionMethods'
 import {
   DEFAULT_RPC_MAX_BODY_BYTES,
@@ -50,6 +54,13 @@ async function submitWithUploads(
   input: z.infer<typeof submitSchema>,
   deviceId: number
 ): Promise<{ ok: true }> {
+  if (
+    !(await isRegisteredDurableSession(deps.sessionIndex, input.conversationId, {
+      requireActive: true,
+    }))
+  ) {
+    throw new RpcError(404, 'not_found')
+  }
   const requestId = `rpc:${deviceId}:${input.requestId}`
   if (!input.uploadIds || input.uploadIds.length === 0) {
     return deps.host.submitConversationInput(
@@ -60,17 +71,10 @@ async function submitWithUploads(
       input.images
     )
   }
-  if (!deps.uploads) {
-    throw new RpcError(501, 'uploads_unavailable', 'Image uploads are unavailable')
-  }
-  const sessionPath = durableSessionPath(input.conversationId)
-  if (
-    !deps.sessionIndex.isAuthorizedDurableSession(sessionPath) ||
-    deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-  ) {
-    throw new RpcError(404, 'not_found')
-  }
-  const workspacePath = deps.sessionIndex.getDurableWorkspacePath(sessionPath)
+  if (!deps.uploads) throw new RpcError(501, 'uploads_unavailable', 'Image uploads are unavailable')
+  const workspacePath = deps.sessionIndex.getDurableWorkspacePath(
+    durableSessionPath(input.conversationId)
+  )
   const acquired = deps.uploads.acquireForPrompt(input.uploadIds, deviceId, workspacePath)
   if (!acquired.ok) {
     throw new RpcError(acquired.status, acquired.error)
@@ -100,6 +104,11 @@ export function buildConversationRpcMethods(
     handler: RpcMethodSpec<T>['handler'],
     maxBodyBytes = DEFAULT_RPC_MAX_BODY_BYTES
   ) => defineRpcMethod({ access: 'mutate', maxBodyBytes, schema, handler })
+  const requireRegistered = async (conversationId: number, requireActive = false) => {
+    if (!(await isRegisteredDurableSession(deps.sessionIndex, conversationId, { requireActive }))) {
+      throw new RpcError(404, 'not_found')
+    }
+  }
 
   return [
     [
@@ -129,7 +138,7 @@ export function buildConversationRpcMethods(
     [
       'sessions.abort',
       mutate(z.object({ conversationId: convIdSchema }).strict(), async ({ conversationId }) => {
-        if (!(await deps.host.isConversationAuthorized(conversationId))) {
+        if (!(await isRegisteredDaemonConversation(deps.sessionIndex, deps.host, conversationId))) {
           throw new RpcError(404, 'not_found')
         }
         await deps.host.abortConversation(conversationId)
@@ -141,13 +150,7 @@ export function buildConversationRpcMethods(
       mutate(
         z.object({ conversationId: convIdSchema, submissionId: convIdSchema }).strict(),
         async ({ conversationId, submissionId }) => {
-          const sessionPath = durableSessionPath(conversationId)
-          if (
-            !deps.sessionIndex.isAuthorizedDurableSession(sessionPath) ||
-            deps.sessionIndex.isDurableSessionArchivedOrDeleted(sessionPath)
-          ) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireRegistered(conversationId, true)
           return deps.host.abortSubmission(conversationId, submissionId)
         }
       ),
@@ -163,21 +166,30 @@ export function buildConversationRpcMethods(
             thinkingLevel: z.string().trim().min(1).max(32).optional(),
           })
           .strict(),
-        (input) => deps.host.setBackgroundConversationModel(input)
+        async (input) => {
+          await requireRegistered(input.conversationId)
+          return deps.host.setBackgroundConversationModel(input)
+        }
       ),
     ],
     [
       'sessions.setThinking',
       mutate(
         z.object({ conversationId: convIdSchema, level: z.string().min(1).max(32) }).strict(),
-        ({ conversationId, level }) => deps.host.setConversationThinking(conversationId, level)
+        async ({ conversationId, level }) => {
+          await requireRegistered(conversationId)
+          return deps.host.setConversationThinking(conversationId, level)
+        }
       ),
     ],
     [
       'sessions.setOrchestrator',
       mutate(
         setOrchestratorSchema.extend({ conversationId: convIdSchema }).strict(),
-        ({ conversationId, ...rest }) => deps.host.setConversationOrchestrator(conversationId, rest)
+        async ({ conversationId, ...rest }) => {
+          await requireRegistered(conversationId)
+          return deps.host.setConversationOrchestrator(conversationId, rest)
+        }
       ),
     ],
     [
@@ -186,22 +198,30 @@ export function buildConversationRpcMethods(
         z
           .object({ conversationId: convIdSchema, instructions: z.string().max(4000).optional() })
           .strict(),
-        ({ conversationId, instructions }) =>
-          deps.host.compactConversation(conversationId, instructions)
+        async ({ conversationId, instructions }) => {
+          await requireRegistered(conversationId)
+          return deps.host.compactConversation(conversationId, instructions)
+        }
       ),
     ],
     [
       'sessions.fork',
       mutate(
         z.object({ conversationId: convIdSchema, entryId: z.string().min(1).optional() }).strict(),
-        ({ conversationId, entryId }) => deps.host.forkConversation(conversationId, entryId)
+        async ({ conversationId, entryId }) => {
+          await requireRegistered(conversationId)
+          return deps.host.forkConversation(conversationId, entryId)
+        }
       ),
     ],
     [
       'sessions.navigateTree',
       mutate(
         z.object({ conversationId: convIdSchema, entryId: z.string().min(1) }).strict(),
-        ({ conversationId, entryId }) => deps.host.navigateConversationTree(conversationId, entryId)
+        async ({ conversationId, entryId }) => {
+          await requireRegistered(conversationId)
+          return deps.host.navigateConversationTree(conversationId, entryId)
+        }
       ),
     ],
     [
@@ -215,11 +235,7 @@ export function buildConversationRpcMethods(
           })
           .strict(),
         async ({ parentConversationId, name, childConversationId }) => {
-          if (
-            !deps.sessionIndex.isAuthorizedDurableSession(durableSessionPath(parentConversationId))
-          ) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireRegistered(parentConversationId)
           return deps.host.stopSubagent(parentConversationId, { name, childConversationId })
         }
       ),
@@ -236,11 +252,7 @@ export function buildConversationRpcMethods(
           })
           .strict(),
         async ({ parentConversationId, childConversationId, message, mode }) => {
-          if (
-            !deps.sessionIndex.isAuthorizedDurableSession(durableSessionPath(parentConversationId))
-          ) {
-            throw new RpcError(404, 'not_found')
-          }
+          await requireRegistered(parentConversationId)
           const auth = await deps.host.authorizeSubagentConversation(childConversationId)
           if (!auth || auth.rootConversationId !== parentConversationId) {
             throw new RpcError(404, 'not_found')

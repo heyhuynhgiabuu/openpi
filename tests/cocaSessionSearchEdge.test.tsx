@@ -67,7 +67,12 @@ describe('coca.search edge regressions (SQL join, archived pre-LIMIT, !piExists 
       const index = createSessionSearchIndex(db)
       // Sync BEFORE sessions rows exist — must self-heal via live SQL join later.
       expect(await index.sync()).toBe(3)
-      await db.run('insert into workspaces(path, display_name) values (?, ?)', ws, 'ws')
+      await db.run(
+        'insert into workspaces(path, display_name, last_opened_at) values (?, ?, ?)',
+        ws,
+        'ws',
+        '2026-01-01T00:00:00.000Z'
+      )
       await db.run(
         `insert into sessions(path, session_id, cwd, workspace_path, title, created_at, updated_at, durable_conversation_id, archived_at)
          values ('durable://1', 's1', ?, ?, 'Renamed Title', '2026-01-01', '2026-01-01', 1, null),

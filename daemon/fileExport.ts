@@ -12,7 +12,7 @@ const OPEN_READ_FLAGS =
 
 export interface DaemonSessionExportOptions {
   readonly agentDir: string
-  readonly isAuthorizedWritableSession: (conversationId: number) => boolean
+  readonly isAuthorizedWritableSession: (conversationId: number) => boolean | Promise<boolean>
   readonly exportConversation: (conversationId: number, targetPath: string) => Promise<void>
 }
 
@@ -78,7 +78,7 @@ export function createSessionExportHandler(options: DaemonSessionExportOptions) 
       respond(response, 400, { error: 'invalid_conversation_id' }, { closeConnection: true })
       return
     }
-    if (!options.isAuthorizedWritableSession(conversationId)) {
+    if (!(await options.isAuthorizedWritableSession(conversationId))) {
       respond(response, 403, { error: 'session_not_authorized' }, { closeConnection: true })
       return
     }

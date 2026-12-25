@@ -25,7 +25,7 @@ export interface AttachmentPutDeps {
   readonly isControlEnabled: () => boolean
   readonly isDeviceActive: (deviceId: number) => Promise<boolean>
   readonly canDeviceMutate?: (deviceId: number) => Promise<boolean>
-  readonly isAuthorizedConversation: (conversationId: number) => boolean
+  readonly isAuthorizedConversation: (conversationId: number) => boolean | Promise<boolean>
 }
 
 /**
@@ -50,7 +50,7 @@ export async function handleAttachmentPutStream(
     return
   }
   const { conversationId, fileName, mimeType, maxBytes } = consumed.payload
-  if (!deps.isAuthorizedConversation(conversationId)) {
+  if (!(await deps.isAuthorizedConversation(conversationId))) {
     respond(response, 404, { error: 'not_found' }, { closeConnection: true })
     return
   }
@@ -239,25 +239,29 @@ export async function handleAttachmentPutStream(
         }
         finished = true
         closeFd()
-        const denied = revoked
-          ? { status: 401 as const, error: 'unauthorized' }
-          : await checkUploadDeviceAccess(deps, consumed.deviceId)
-        if (revoked || denied || !deps.isAuthorizedConversation(conversationId)) {
+        const failEnd = (status: number, error: string) => {
           unlinkQuietly(reserved.tempPath)
           reserved.release()
-          const status = revoked ? 401 : denied ? denied.status : 404
-          respond(response, status, { error: 'upload_aborted' }, { closeConnection: true })
+          respond(response, status, { error }, { closeConnection: true })
           done()
-          return
+        }
+        let denied: { status: 401 | 403; error: string } | null
+        let authorized = false
+        try {
+          denied = revoked
+            ? { status: 401, error: 'unauthorized' }
+            : await checkUploadDeviceAccess(deps, consumed.deviceId)
+          authorized = !revoked && !denied && (await deps.isAuthorizedConversation(conversationId))
+        } catch {
+          return failEnd(revoked ? 401 : 500, revoked ? 'unauthorized' : 'upload_failed')
+        }
+        if (revoked || denied || !authorized) {
+          return failEnd(revoked ? 401 : denied ? denied.status : 404, 'upload_aborted')
         }
         try {
           fs.renameSync(reserved.tempPath, reserved.filePath)
         } catch {
-          unlinkQuietly(reserved.tempPath)
-          reserved.release()
-          respond(response, 500, { error: 'upload_commit_failed' }, { closeConnection: true })
-          done()
-          return
+          return failEnd(500, 'upload_commit_failed')
         }
         committed = true
         const attachment = deps.attachments.toSummary(
