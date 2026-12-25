@@ -73,6 +73,57 @@ export function resolveDockedConfirmConversationId(
   return sidePanelOpen && sidePanelExpanded ? null : activeRootConversationId
 }
 
+export type MobileSurface = 'inbox' | 'run' | 'diff' | 'preview'
+
+export interface ExtensionOverlayPartition {
+  readonly activeRootConversationId: number | null
+  readonly dockedConfirmConversationId: number | null
+  readonly suppressAllConfirmGates: boolean
+}
+
+/**
+ * Single-source gate routing partition across desktop and mobile shells so every pending
+ * `confirm` gate renders in exactly one visible surface (never 0 orphaned, never 2 duplicated).
+ */
+export function resolveExtensionOverlayPartition(input: {
+  readonly isMobile: boolean
+  readonly mobileSurface: MobileSurface
+  readonly activeRootConversationId: number | null
+  readonly sidePanelOpen: boolean
+  readonly sidePanelExpanded: boolean
+}): ExtensionOverlayPartition {
+  if (!input.isMobile) {
+    return {
+      activeRootConversationId: input.activeRootConversationId,
+      dockedConfirmConversationId: resolveDockedConfirmConversationId(
+        input.activeRootConversationId,
+        input.sidePanelOpen,
+        input.sidePanelExpanded
+      ),
+      suppressAllConfirmGates: false,
+    }
+  }
+  if (input.mobileSurface === 'inbox') {
+    return {
+      activeRootConversationId: null,
+      dockedConfirmConversationId: null,
+      suppressAllConfirmGates: true,
+    }
+  }
+  if (input.mobileSurface === 'run') {
+    return {
+      activeRootConversationId: input.activeRootConversationId,
+      dockedConfirmConversationId: input.activeRootConversationId,
+      suppressAllConfirmGates: false,
+    }
+  }
+  return {
+    activeRootConversationId: null,
+    dockedConfirmConversationId: null,
+    suppressAllConfirmGates: false,
+  }
+}
+
 /**
  * Strictly disjoint from `isInlineSubagentGate` (which requires `conversationId !== activeRoot`).
  * Only `confirm` gates for the currently visible docked conversation mount above its `<Composer>`.

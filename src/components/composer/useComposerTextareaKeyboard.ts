@@ -52,6 +52,9 @@ interface KeyboardConfig {
 
 export function useComposerTextareaKeyboard(config: KeyboardConfig) {
   return (event: KeyboardEvent) => {
+    // Guard IME composition across all Enter/navigation branches (keyCode 229 covers Safari WebKit bug 165004).
+    if (event.isComposing || event.keyCode === 229) return
+
     const currentMentionResults = config.fileMentionResults()
     const currentFilteredCmds = config.filteredCmds()
     const currentFilteredSkills = config.filteredSkills()

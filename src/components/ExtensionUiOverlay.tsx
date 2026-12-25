@@ -8,6 +8,8 @@ export interface ExtensionUiOverlayProps {
   activeRootConversationId?: number | null
   /** Active conversation id whose `confirm` gates dock above `<Composer>` (null when hidden/expanded). */
   dockedConfirmConversationId?: number | null
+  /** Suppresses all `confirm` gates in the global modal when MobileInbox renders every confirm gate inline. */
+  suppressAllConfirmGates?: boolean
 }
 
 /** Global overlay for Pi extension ctx.ui.confirm / select / input (RPC bridge). */
@@ -15,6 +17,7 @@ export function ExtensionUiOverlay(props: ExtensionUiOverlayProps) {
   const dialog = useExtensionUiDialog({
     suppress: (req) =>
       req.method === 'ask_question' ||
+      (props.suppressAllConfirmGates === true && req.method === 'confirm') ||
       isInlineSubagentGate(req, props.activeRootConversationId ?? null) ||
       isDockedConfirmGate(req, props.dockedConfirmConversationId ?? null),
   })
