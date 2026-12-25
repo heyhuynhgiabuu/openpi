@@ -81,6 +81,33 @@ describe('PR 1e localSocketPath validation, rollback, and scope=conv SSE', () =>
           primaryBind: { kind: 'tcp', host: '127.0.0.1', port: 8787, allowNonLoopback: false },
         })
       ).toThrow(/symlinks rejected/)
+      const danglingParent = path.join(
+        os.tmpdir(),
+        `c1e-dangling-${randomBytes(4).toString('hex')}`
+      )
+      fs.symlinkSync(
+        path.join(os.tmpdir(), `c1e-missing-${randomBytes(4).toString('hex')}`),
+        danglingParent
+      )
+      extraDirs.push(danglingParent)
+      expect(() =>
+        validateLocalListeners({
+          localSocketPath: path.join(danglingParent, 'x.sock'),
+          primaryBind: { kind: 'tcp', host: '127.0.0.1', port: 8787, allowNonLoopback: false },
+          requireParentDirExists: false,
+        })
+      ).toThrow(/symlinks rejected/)
+      expect(
+        validateLocalListeners({
+          localSocketPath: path.join(
+            os.tmpdir(),
+            `c1e-absent-${randomBytes(4).toString('hex')}`,
+            'x.sock'
+          ),
+          primaryBind: { kind: 'tcp', host: '127.0.0.1', port: 8787, allowNonLoopback: false },
+          requireParentDirExists: false,
+        }).localSocketPath
+      ).toContain('x.sock')
       expect(() =>
         validateLocalListeners({
           localSocketPath: path.join(sockDir, 'ctrl.sock'),
@@ -173,6 +200,7 @@ describe('PR 1e localSocketPath validation, rollback, and scope=conv SSE', () =>
         'scope=conv&conv=abc',
         'scope=conv&conv=7&conv=8',
         'cursor=a:1&cursor=a:2',
+        'scope=conv&conv=7&cursor=a:1&cursor=a:2',
       ]) {
         expect((await fetch(`${base}/api/v1/events?${qs}`, { headers: authHdr })).status).toBe(400)
       }

@@ -7,6 +7,7 @@ import {
 } from '../server/remote/server'
 import { MAX_UNIX_SOCKET_PATH_BYTES, type DaemonBindSpec } from './bind'
 import { resolveControlSocketPath } from './controlSocket'
+import { errorCodeOf } from './lockGuard'
 import { assertPrivateDir } from './privateDir'
 import { resolvePtyHostSocketPath } from './ptySocketPath'
 
@@ -137,8 +138,10 @@ export function validateLocalListeners(input: ValidateLocalListenersInput): Reso
     }
     const parentDir = path.posix.dirname(resolved)
     const requireExists = input.requireParentDirExists !== false
-    if (requireExists || fs.existsSync(parentDir)) {
+    try {
       assertPrivateDir(parentDir, uid, 'localSocketPath parent directory', false)
+    } catch (err) {
+      if (requireExists || errorCodeOf(err) !== 'ENOENT') throw err
     }
     localSocketPath = resolved
   }

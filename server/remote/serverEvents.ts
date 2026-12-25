@@ -45,6 +45,11 @@ export async function handleEventsRoute(params: {
     respond(response, 400, { error: 'invalid_conversation_id' })
     return
   }
+  const queryCursor = parseSingleQueryParam(request, 'cursor')
+  if (queryCursor === '__duplicate__') {
+    respond(response, 400, { error: 'invalid_cursor' })
+    return
+  }
   let convId: number | null = null
   if (scope === 'conv' || (rawConv !== null && rawConv.trim() !== '')) {
     convId = rawConv !== null ? parseConversationIdParam(rawConv.trim()) : null
@@ -69,11 +74,6 @@ export async function handleEventsRoute(params: {
   if (scope === 'conv' && convId !== null) {
     response.writeHead(200, SSE_HEADERS)
     hub.attachConversation(response, deviceId, convId)
-    return
-  }
-  const queryCursor = parseSingleQueryParam(request, 'cursor')
-  if (queryCursor === '__duplicate__') {
-    respond(response, 400, { error: 'invalid_cursor' })
     return
   }
   const rawHeaderCursor = request.headers['last-event-id']

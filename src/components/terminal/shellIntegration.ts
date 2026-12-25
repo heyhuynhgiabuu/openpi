@@ -67,12 +67,16 @@ function isUnsafeTitleCode(code: number): boolean {
   )
 }
 
-export function sanitizeTerminalTitle(raw: string): string | null {
+export function stripUnsafeTerminalControls(raw: string): string {
   let stripped = ''
   for (let i = 0; i < raw.length; i += 1) {
     if (!isUnsafeTitleCode(raw.charCodeAt(i))) stripped += raw[i]
   }
-  const cleaned = stripped.replace(/\s+/g, ' ').trim()
+  return stripped
+}
+
+export function sanitizeTerminalTitle(raw: string): string | null {
+  const cleaned = stripUnsafeTerminalControls(raw).replace(/\s+/g, ' ').trim()
   if (!cleaned) return null
   return cleaned.slice(0, MAX_TERMINAL_TITLE_LENGTH).trim() || null
 }

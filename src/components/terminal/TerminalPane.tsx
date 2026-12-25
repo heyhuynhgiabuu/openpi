@@ -6,6 +6,7 @@ import { createTrackedEffect, createSignal, onSettled, untrack } from 'solid-js'
 import { type AppearancePreferences, buildTerminalFontStack } from '../../lib/appearancePreferences'
 import { useAppearanceState } from '../../lib/useAppearanceState'
 import { parseTerminalIntegrationData } from './shellIntegration'
+import { formatTerminalExitBanner, formatTerminalOpenError } from './terminalTabs'
 import { terminalThemeFor } from './terminalTheme'
 import { getActiveColorScheme, useColorScheme } from '../../lib/colorScheme'
 import { isPtyNotFoundError } from '../../lib/daemon/webOpenPiPtyHelpers'
@@ -20,6 +21,7 @@ import 'nerdfonts-web/nf.css'
 interface Props {
   id: string
   ptyId?: string
+  exited?: boolean
   cwd: string
   label?: string
   isVisible: boolean
@@ -170,7 +172,10 @@ export function TerminalPane(props: Props) {
       term = nextTerm
       fitAddon = nextFitAddon
       setTerminalReady(true)
-
+      if (untrack(() => props.exited)) {
+        nextTerm.write(formatTerminalExitBanner(false))
+        return
+      }
       const { cols, rows } = nextTerm
       const ptyApi = window.openpi.pty
       const initialPtyId = props.ptyId
@@ -205,17 +210,17 @@ export function TerminalPane(props: Props) {
             if (parsed.cwd) props.onCwdChange?.(props.id, parsed.cwd)
             if (parsed.data) nextTerm.write(parsed.data)
           })
-          unsubExit = ptyApi.onExit(({ id: msgId }) => {
+          unsubExit = ptyApi.onExit(({ id: msgId, disconnected }) => {
             if (msgId !== ptyId) return
-            nextTerm.write('\r\n[Process exited]\r\n')
+            nextTerm.write(formatTerminalExitBanner(disconnected))
             ptyId = null
-            props.onExit?.(props.id)
+            if (!disconnected) props.onExit?.(props.id)
           })
           if (ptyApi.detach) props.onPtyIdChange?.(props.id, id)
         })
         .catch((err: unknown) => {
           attachingPtyId = null
-          if (!disposed) nextTerm.write(`\r\n[Failed to open terminal: ${String(err)}]\r\n`)
+          if (!disposed) nextTerm.write(`\r\n[${formatTerminalOpenError(err, props.cwd)}]\r\n`)
         })
     }
     void startTerminal()

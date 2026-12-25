@@ -123,7 +123,6 @@ export function TerminalPanel(props: Props) {
     setTermTabs((prev) => applyTerminalCwdChange(prev, id, cwd))
   const onTerminalTitleChange = (id: string, title: string) =>
     setTermTabs((prev) => applyTerminalTitleChange(prev, id, title))
-
   const _startRename = (tab: TermTab) => {
     setRenamingTabId(tab.id)
     setRenameValue(tab.label)
@@ -278,6 +277,7 @@ export function TerminalPanel(props: Props) {
                     <TerminalPane
                       id={id}
                       ptyId={tab()?.ptyId}
+                      exited={Boolean(tab()?.exited)}
                       cwd={tab()?.cwd ?? props.cwd}
                       label={tab()?.label}
                       isVisible={isVisible()}
