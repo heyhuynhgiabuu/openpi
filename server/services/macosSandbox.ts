@@ -45,7 +45,7 @@ export interface MacosSeatbeltProfileOptions {
   readOnlyWorkspace?: boolean
   /** When set (Phase 2C), lock Seatbelt network access to `127.0.0.1:<port>` TCPv4 + temp Unix sockets. */
   networkProxyPort?: number
-  /** Opt-in (`policy.sandbox_strict_home_reads`): deny personal-folder reads while preserving workspace/git/tmp. */
+  /** Default-on (`policy.sandbox_strict_home_reads`): deny personal-folder reads while preserving workspace/git/tmp. */
   strictHomeReads?: boolean
 }
 

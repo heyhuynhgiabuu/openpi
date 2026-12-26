@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { remoteDeviceSchema, type RemoteStatus } from '../ipc'
+import {
+  remoteDeviceSchema,
+  viewerInviteResultSchema,
+  type RemoteDeviceRole,
+  type RemoteStatus,
+  type ViewerInviteResult,
+} from '../ipc'
 import { runtimeCapabilities } from './runtimeCapabilities'
 import type { WebTabState } from './webOpenPiState'
 
@@ -25,5 +31,13 @@ export function createWebDeviceMethods(state: WebTabState) {
     remoteRevokeDevice: async (id: number): Promise<void> => {
       await state.client.rpc('devices.revoke', { deviceId: id })
     },
+    remoteSetDeviceRole: async (id: number, role: RemoteDeviceRole): Promise<void> => {
+      await state.client.rpc('devices.setRole', { deviceId: id, role })
+    },
+    remoteCreateViewerInvite: async (input?: {
+      name?: string
+      deviceTtlMinutes?: number
+    }): Promise<ViewerInviteResult> =>
+      state.client.rpc('devices.createViewerInvite', input ?? {}, viewerInviteResultSchema),
   }
 }

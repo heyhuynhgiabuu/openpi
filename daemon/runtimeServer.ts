@@ -196,6 +196,7 @@ export async function startDaemonHttpServer(
     auth: options.auth,
     hub: options.hub,
     fileSessions: options.fileSessions,
+    isControlEnabled: options.isControlEnabled,
     dropInteractiveForDevice,
     dropOperatorOAuth: (deviceId) => {
       providerOAuth.dropDevice(deviceId)

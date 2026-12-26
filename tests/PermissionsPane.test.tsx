@@ -83,7 +83,7 @@ describe('PermissionsPane load/save concurrency', () => {
     const toggle = await view.findByRole('switch', {
       name: /Restrict agent reads from personal folders/i,
     })
-    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
 
     emitChanged()
     expect(loads).toHaveLength(2)
@@ -91,30 +91,30 @@ describe('PermissionsPane load/save concurrency', () => {
     fireEvent.click(toggle)
     flush()
     expect(saves).toHaveLength(1)
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
 
     // Resolve the pre-save reload before the save settles so loadSeq invalidation must discard it.
     loads[1]?.resolve(DEFAULT_POLICY_PREFERENCES)
     await flushPromises()
     flush()
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
 
-    const enabledPrefs = { ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true }
-    saves[0]?.resolve(enabledPrefs)
+    const disabledPrefs = { ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: false }
+    saves[0]?.resolve(disabledPrefs)
     await vi.waitFor(() => expect(loads).toHaveLength(3))
 
-    loads[2]?.resolve(enabledPrefs)
+    loads[2]?.resolve(disabledPrefs)
     await flushPromises()
     flush()
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
 
-    // With no load in flight after loads[2] settled, a failed save restores true without spawning a reload.
+    // With no load in flight after loads[2] settled, a failed save restores false without spawning a reload.
     fireEvent.click(toggle)
     saves[1]?.reject(new Error('save failed'))
     await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('save failed'))
     await flushPromises()
     flush()
-    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(loads).toHaveLength(3)
   })
 
@@ -132,15 +132,15 @@ describe('PermissionsPane load/save concurrency', () => {
     emitChanged()
     expect(loads).toHaveLength(1)
 
-    const enabledPrefs = { ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: true }
-    saves[0]?.resolve(enabledPrefs)
+    const disabledPrefs = { ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: false }
+    saves[0]?.resolve(disabledPrefs)
     await vi.waitFor(() => expect(loads).toHaveLength(2))
 
-    // Return false from the deferred reload to confirm it actually applies after settling.
+    // Return true (default) from the deferred reload to confirm it actually applies after settling.
     loads[1]?.resolve(DEFAULT_POLICY_PREFERENCES)
     await flushPromises()
     flush()
-    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
   })
 
   it('suppresses late errors and post-unmount reloads after disposal', async () => {

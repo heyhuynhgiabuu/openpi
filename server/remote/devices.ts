@@ -22,6 +22,7 @@ export interface RemoteDeviceRow {
   createdAt: string
   lastSeenAt: string | null
   revokedAt: string | null
+  expiresAt: string | null
 }
 
 export function hashDeviceToken(token: string): string {
@@ -41,7 +42,8 @@ const CREATE_TABLE = `
     token_hash text not null unique,
     created_at text not null,
     last_seen_at text,
-    revoked_at text
+    revoked_at text,
+    expires_at text
   )
 `
 
@@ -60,6 +62,9 @@ export class RemoteDeviceStore {
         "alter table remote_devices add column role text not null default 'owner' check (role in ('owner', 'operator', 'viewer'))"
       )
     }
+    if (!columns.some((col) => col.name === 'expires_at')) {
+      await db.exec('alter table remote_devices add column expires_at text')
+    }
     return new RemoteDeviceStore(db)
   }
 
@@ -67,15 +72,17 @@ export class RemoteDeviceStore {
     name: string,
     tokenHash: string,
     now: Date,
-    role: DeviceRole = 'owner'
+    role: DeviceRole = 'owner',
+    expiresAt: Date | null = null
   ): Promise<number> {
     return this.db.transaction(async (tx) => {
       await tx.run(
-        'insert into remote_devices (name, role, token_hash, created_at) values (?, ?, ?, ?)',
+        'insert into remote_devices (name, role, token_hash, created_at, expires_at) values (?, ?, ?, ?, ?)',
         name,
         role,
         tokenHash,
-        now.toISOString()
+        now.toISOString(),
+        expiresAt ? expiresAt.toISOString() : null
       )
       const row = await tx.get<{ id: number }>('select last_insert_rowid() as id')
       if (!row) throw new Error('Failed to read inserted remote device id')
@@ -91,15 +98,19 @@ export class RemoteDeviceStore {
               token_hash as tokenHash,
               created_at as createdAt,
               last_seen_at as lastSeenAt,
-              revoked_at as revokedAt
+              revoked_at as revokedAt,
+              expires_at as expiresAt
        from remote_devices
        order by id`
     )
     return rows.map((row) => ({ ...row, id: Number(row.id) }))
   }
 
-  /** Active (non-revoked) device for a token hash, or null. */
-  async findActiveByHash(tokenHash: string): Promise<RemoteDeviceRow | null> {
+  /** Active (non-revoked, non-expired) device for a token hash, or null. */
+  async findActiveByHash(
+    tokenHash: string,
+    now: Date = new Date()
+  ): Promise<RemoteDeviceRow | null> {
     const row = await this.db.get<RemoteDeviceRow>(
       `select id,
               name,
@@ -107,36 +118,47 @@ export class RemoteDeviceStore {
               token_hash as tokenHash,
               created_at as createdAt,
               last_seen_at as lastSeenAt,
-              revoked_at as revokedAt
+              revoked_at as revokedAt,
+              expires_at as expiresAt
        from remote_devices
-       where token_hash = ? and revoked_at is null`,
-      tokenHash
+       where token_hash = ? and revoked_at is null and (expires_at is null or expires_at > ?)`,
+      tokenHash,
+      now.toISOString()
     )
     return row ? { ...row, id: Number(row.id) } : null
   }
 
   /** Read-only active role lookup (no `last_seen_at` write) for hot-path auth checks. */
-  async getActiveRole(id: number): Promise<DeviceRole | null> {
+  async getActiveRole(id: number, now: Date = new Date()): Promise<DeviceRole | null> {
     const row = await this.db.get<{ role: string }>(
-      'select role from remote_devices where id = ? and revoked_at is null',
-      id
+      'select role from remote_devices where id = ? and revoked_at is null and (expires_at is null or expires_at > ?)',
+      id,
+      now.toISOString()
     )
     if (!row) return null
     const parsed = deviceRoleSchema.safeParse(row.role)
     return parsed.success ? parsed.data : null
   }
 
-  /** Atomically updates role while refusing to demote the last active owner. */
-  async setRole(id: number, role: DeviceRole): Promise<'ok' | 'not_found' | 'last_owner'> {
+  /** Atomically updates role while refusing to demote the last active owner or modify expiring devices. */
+  async setRole(
+    id: number,
+    role: DeviceRole,
+    now: Date = new Date()
+  ): Promise<'ok' | 'not_found' | 'last_owner' | 'expiring_device'> {
+    const nowIso = now.toISOString()
     return this.db.transaction(async (tx) => {
-      const target = await tx.get<{ role: string }>(
-        'select role from remote_devices where id = ? and revoked_at is null',
-        id
+      const target = await tx.get<{ role: string; expires_at: string | null }>(
+        'select role, expires_at from remote_devices where id = ? and revoked_at is null and (expires_at is null or expires_at > ?)',
+        id,
+        nowIso
       )
       if (!target) return 'not_found'
+      if (target.expires_at !== null) return 'expiring_device'
       if (target.role === 'owner' && role !== 'owner') {
         const owners = await tx.get<{ count: number }>(
-          "select count(*) as count from remote_devices where role = 'owner' and revoked_at is null"
+          "select count(*) as count from remote_devices where role = 'owner' and revoked_at is null and (expires_at is null or expires_at > ?)",
+          nowIso
         )
         if (Number(owners?.count ?? 0) <= 1) return 'last_owner'
       }
@@ -150,10 +172,11 @@ export class RemoteDeviceStore {
   }
 
   /** Read-only active check (no `last_seen_at` write) for high-frequency file/media reads. */
-  async isActive(id: number): Promise<boolean> {
+  async isActive(id: number, now: Date = new Date()): Promise<boolean> {
     const row = await this.db.get<{ id: number }>(
-      'select id from remote_devices where id = ? and revoked_at is null',
-      id
+      'select id from remote_devices where id = ? and revoked_at is null and (expires_at is null or expires_at > ?)',
+      id,
+      now.toISOString()
     )
     return row !== undefined
   }
@@ -177,21 +200,24 @@ export class RemoteDeviceStore {
 
   /** Atomically revokes a device while refusing to remove the last active owner. */
   async revokeGuarded(id: number, now: Date): Promise<'ok' | 'not_found' | 'last_owner'> {
+    const nowIso = now.toISOString()
     return this.db.transaction(async (tx) => {
       const target = await tx.get<{ role: string }>(
-        'select role from remote_devices where id = ? and revoked_at is null',
-        id
+        'select role from remote_devices where id = ? and revoked_at is null and (expires_at is null or expires_at > ?)',
+        id,
+        nowIso
       )
       if (!target) return 'not_found'
       if (target.role === 'owner') {
         const owners = await tx.get<{ count: number }>(
-          "select count(*) as count from remote_devices where role = 'owner' and revoked_at is null"
+          "select count(*) as count from remote_devices where role = 'owner' and revoked_at is null and (expires_at is null or expires_at > ?)",
+          nowIso
         )
         if (Number(owners?.count ?? 0) <= 1) return 'last_owner'
       }
       await tx.run(
         'update remote_devices set revoked_at = ? where id = ? and revoked_at is null',
-        now.toISOString(),
+        nowIso,
         id
       )
       return 'ok'

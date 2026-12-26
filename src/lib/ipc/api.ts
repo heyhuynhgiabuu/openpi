@@ -52,7 +52,7 @@ import type {
   ProviderLoginEvent,
   PtyData,
   PtyExit,
-  RemotePairStart,
+  OpenPiRemoteAPI,
   RemoteStatus,
   RemoteTargetSummary,
   SaveRemoteTargetRequest,
@@ -72,14 +72,7 @@ import type {
   WorkbenchContextPayload,
 } from './index'
 
-export interface OpenPiRemoteAPI {
-  remoteStatus(): Promise<RemoteStatus>
-  remoteSetEnabled(enabled: boolean): Promise<RemoteStatus>
-  remoteSetControlEnabled(enabled: boolean): Promise<RemoteStatus>
-  remoteBeginPairing(): Promise<RemotePairStart>
-  remoteCancelPairing(): Promise<void>
-  remoteRevokeDevice(id: number): Promise<void>
-}
+export type { OpenPiRemoteAPI }
 
 export interface OpenPiRemoteTargetsAPI {
   listRemoteTargets(): Promise<RemoteTargetSummary[]>

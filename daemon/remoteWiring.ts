@@ -184,6 +184,7 @@ export function subscribeDeviceLifecycle(deps: {
   readonly auth: RemoteAuth
   readonly hub: SseHub
   readonly fileSessions: FileSessionStore
+  readonly isControlEnabled: () => boolean
   readonly dropInteractiveForDevice: (deviceId: number, permanent: boolean) => void
   readonly dropOperatorOAuth: (deviceId: number) => void
   readonly onDeviceRevoked?: (deviceId: number) => void
@@ -199,10 +200,17 @@ export function subscribeDeviceLifecycle(deps: {
       deps.hub.dropDevice(deviceId)
       deps.fileSessions.dropDevice(deviceId)
       deps.dropInteractiveForDevice(deviceId, false)
-    } else if (role === 'operator') {
+      return
+    }
+    if (role === 'operator') {
       deps.hub.purgeDeviceEvents(deviceId)
       deps.dropOperatorOAuth(deviceId)
     }
+    deps.hub.sendToDevice(deviceId, 'control_update', {
+      controlEnabled: deps.isControlEnabled(),
+      hasActiveSession: false,
+      deviceRole: role,
+    })
   })
   return () => {
     unsubRevoke()

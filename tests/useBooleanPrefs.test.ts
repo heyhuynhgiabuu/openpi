@@ -49,7 +49,7 @@ describe('useBooleanPrefs', () => {
     expect(prefs.values()).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
     dispose()
   })
@@ -63,12 +63,12 @@ describe('useBooleanPrefs', () => {
     expect(prefs.values()).toEqual({
       preApplyReview: true,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
     expect(onChange).toHaveBeenCalledWith({
       preApplyReview: true,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
     await vi.waitFor(() => expect(writes).toEqual([['policy.pre_apply_review', 'true']]))
     await vi.waitFor(() => expect(markSaved).toHaveBeenCalledWith('preApplyReview'))
@@ -85,7 +85,7 @@ describe('useBooleanPrefs', () => {
     expect(prefs.values()).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
     await vi.waitFor(() => expect(writes.at(-1)).toEqual(['policy.pre_apply_review', 'false']))
     dispose()
@@ -117,7 +117,7 @@ describe('useBooleanPrefs', () => {
     expect(onChange).toHaveBeenLastCalledWith({
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
     dispose()
 
@@ -150,11 +150,12 @@ describe('useBooleanPrefs', () => {
     const markSaved = vi.fn()
     const onError = vi.fn()
     const onChange = vi.fn()
+    const baseDefaults = { ...DEFAULT_POLICY_PREFERENCES, sandboxStrictHomeReads: false }
     const root = createRoot((d) => {
       const p = useBooleanPrefs({
         metas: POLICY_PREFERENCES,
-        defaults: DEFAULT_POLICY_PREFERENCES,
-        load: async () => DEFAULT_POLICY_PREFERENCES,
+        defaults: baseDefaults,
+        load: async () => baseDefaults,
         markSaved,
         onError,
         onChange,

@@ -5,8 +5,9 @@
  */
 import { Show, createMemo, createSignal, onSettled } from 'solid-js'
 import { runtimeCapabilities } from '../../lib/daemon/runtimeCapabilities'
-import type { RemoteStatus } from '../../lib/ipc'
+import type { RemoteDeviceRole, RemoteStatus, ViewerInviteResult } from '../../lib/ipc'
 import { RemoteDevicesList } from './RemoteDevicesList'
+import { ViewerInviteCard } from './ViewerInviteCard'
 
 interface PairingCode {
   code: string
@@ -26,7 +27,9 @@ export function RemoteSection(props: {
   const caps = () => runtimeCapabilities()
   const devices = createMemo(() => status()?.devices ?? [])
   const showDevices = () => (caps().canManageRemoteHost ? Boolean(status()?.enabled) : true)
-  const canRevoke = () => !caps().isWebMode || caps().controlEnabled
+  const canRevoke = () => caps().canManageDevices && (!caps().isWebMode || caps().controlEnabled)
+  const canCreateViewerLink = () =>
+    canRevoke() && typeof window.openpi.remoteCreateViewerInvite === 'function'
 
   let reqId = 0
   let disposed = false
@@ -104,6 +107,29 @@ export function RemoteSection(props: {
       await window.openpi.remoteRevokeDevice(id)
       if (!disposed) await refetch()
     })
+
+  const setRole = (id: number, role: RemoteDeviceRole) =>
+    run(async () => {
+      try {
+        await window.openpi.remoteSetDeviceRole?.(id, role)
+      } finally {
+        if (!disposed) await refetch().catch(() => undefined)
+      }
+    })
+
+  const createViewerInvite = async (input: {
+    name?: string
+    deviceTtlMinutes: number
+  }): Promise<ViewerInviteResult> => {
+    const fn = window.openpi.remoteCreateViewerInvite
+    if (!fn) throw new Error('Viewer links are not supported on this host.')
+    setBusy(true)
+    try {
+      return await fn(input)
+    } finally {
+      if (!disposed) setBusy(false)
+    }
+  }
 
   const copyCode = (): void => {
     const code = pairing()?.code
@@ -234,15 +260,25 @@ export function RemoteSection(props: {
         </Show>
 
         <Show when={showDevices()}>
+          <Show when={canCreateViewerLink()}>
+            <ViewerInviteCard
+              busy={busy()}
+              disabled={!canRevoke()}
+              onCreate={createViewerInvite}
+              onError={props.onError}
+            />
+          </Show>
           <RemoteDevicesList
             devices={devices()}
             currentDeviceId={status()?.currentDeviceId ?? null}
             protectedDeviceId={status()?.protectedDeviceId ?? null}
             isWebMode={caps().isWebMode}
             canRevoke={canRevoke()}
+            canManageRoles={typeof window.openpi.remoteSetDeviceRole === 'function'}
             busy={busy()}
             isLastRow
             onRevoke={revoke}
+            onSetRole={setRole}
           />
         </Show>
       </div>

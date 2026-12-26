@@ -58,8 +58,8 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
     storageKey: SANDBOX_STRICT_HOME_READS_PREF_KEY,
     label: 'Restrict agent reads from personal folders (macOS)',
     description:
-      'Deny sandboxed shell reads of Documents, Desktop, Downloads, Movies, Pictures, Music, iCloud Drive (Mobile Documents), Keychains, Mail, Messages, Safari, Cookies, Group Containers, browser profiles, and sensitive ~/.config subdirs while preserving workspace, git, temp, and dev toolchains (~/.config/git, ~/.nvm, ~/.cargo, ~/.rustup, ~/.pyenv, ~/.local).',
-    defaultValue: false,
+      'Enabled by default on macOS. Deny sandboxed shell reads of Documents, Desktop, Downloads, Movies, Pictures, Music, iCloud Drive (Mobile Documents), Keychains, Mail, Messages, Safari, Cookies, Group Containers, browser profiles, and sensitive ~/.config subdirs while preserving workspace, git, temp, and dev toolchains (~/.config/git, ~/.nvm, ~/.cargo, ~/.rustup, ~/.pyenv, ~/.local). Keychain/OAuth CLIs (e.g. gh, gcloud, op) stay outside agent bash and run via host terminal or host actions.',
+    defaultValue: true,
   },
 ]
 
@@ -67,7 +67,7 @@ export const POLICY_PREFERENCES: PolicyPreferenceMeta[] = [
 export const DEFAULT_POLICY_PREFERENCES: PolicyPreferences = {
   preApplyReview: false,
   sandboxNetworkEgress: false,
-  sandboxStrictHomeReads: false,
+  sandboxStrictHomeReads: true,
 }
 
 function parsePref(raw: string | null, meta: PolicyPreferenceMeta): boolean {

@@ -210,4 +210,71 @@ describe('RemoteSection', () => {
     expect(revokeBtns).toHaveLength(1)
     expect((revokeBtns[0] as HTMLButtonElement).disabled).toBe(true)
   })
+
+  it('supports changing device roles, keeps expiring viewer links non-editable, and mints viewer links', async () => {
+    const remoteSetDeviceRole = vi.fn(async () => undefined)
+    const remoteCreateViewerInvite = vi.fn(async () => ({
+      inviteToken: 'tok_viewer_abc1234567890',
+      inviteExpiresAt: Date.now() + 15 * 60_000,
+      deviceTtlMinutes: 1440,
+      name: 'Teammate',
+    }))
+    Object.assign(window.openpi, { remoteSetDeviceRole, remoteCreateViewerInvite })
+    setRuntimeCapabilities({
+      isWebMode: true,
+      canManageRemoteHost: false,
+      canManageDevices: true,
+      controlEnabled: true,
+    })
+    remoteStatus.mockResolvedValue({
+      enabled: true,
+      port: null,
+      controlEnabled: true,
+      currentDeviceId: 1,
+      protectedDeviceId: null,
+      devices: [
+        {
+          id: 1,
+          name: 'Mac Owner',
+          role: 'owner',
+          createdAt: new Date(Date.UTC(2026, 11, 1)).toISOString(),
+          lastSeenAt: null,
+          revokedAt: null,
+          expiresAt: null,
+        },
+        {
+          id: 2,
+          name: 'iPhone',
+          role: 'operator',
+          createdAt: new Date(Date.UTC(2026, 11, 2)).toISOString(),
+          lastSeenAt: null,
+          revokedAt: null,
+          expiresAt: null,
+        },
+        {
+          id: 3,
+          name: 'Guest Link',
+          role: 'viewer',
+          createdAt: new Date(Date.UTC(2026, 11, 3)).toISOString(),
+          lastSeenAt: null,
+          revokedAt: null,
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        },
+      ],
+    })
+
+    render(() => <RemoteSection onError={onError} />)
+    const roleSelect = (await screen.findByLabelText('Role for iPhone')) as HTMLSelectElement
+    expect(roleSelect.value).toBe('operator')
+    expect(screen.queryByLabelText('Role for Guest Link')).toBeNull()
+
+    fireEvent.change(roleSelect, { target: { value: 'viewer' } })
+    await waitFor(() => expect(remoteSetDeviceRole).toHaveBeenCalledWith(2, 'viewer'))
+
+    const createBtn = screen.getByRole('button', { name: 'Create link' }) as HTMLButtonElement
+    await waitFor(() => expect(createBtn.disabled).toBe(false))
+    fireEvent.click(createBtn)
+    const linkEl = await screen.findByTestId('viewer-invite-url')
+    expect(linkEl.textContent).toContain('/#viewer=tok_viewer_abc1234567890')
+  })
 })

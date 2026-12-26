@@ -1,8 +1,4 @@
-/**
- * remote/sse — one-way SSE session-event fan-out (server -> client).
- * Bearer stays in Authorization header (fetch-streaming; EventSource cannot set headers).
- * Emits an initial gate_update snapshot on attach for pending-gate badges.
- */
+/** One-way SSE session-event fan-out (server -> client). */
 
 import type { ServerResponse } from 'node:http'
 import type { ExtensionUiRequest } from '../../src/lib/extensionUiTypes'
@@ -39,6 +35,7 @@ const MAX_SINGLE_FRAME_BYTES = 16 * 1024 * 1024
 interface SseClient {
   response: ServerResponse
   deviceId: number
+  expiresAtMs: number | null
   conversationId: number | null
   multiplexed: boolean
   viewGeneration: number
@@ -76,18 +73,32 @@ export class SseHub {
     for (const client of [...this.clients]) this.detach(client)
   }
 
-  /** Attaches an authenticated client pinned strictly to one conversationId. */
-  attachConversation(response: ServerResponse, deviceId: number, conversationId: number): void {
-    this.attachClient(response, deviceId, conversationId, false, null)
+  attachConversation(
+    response: ServerResponse,
+    deviceId: number,
+    conversationId: number,
+    expiresAtMs: number | null = null
+  ): void {
+    this.attachClient(response, deviceId, conversationId, false, null, expiresAtMs)
   }
 
-  /** Attaches a multiplexed `/api/v1/events` client with optional `cursor` replay and `conv` stream. */
   attachMultiplexed(
     response: ServerResponse,
     deviceId: number,
-    options: { readonly conversationId: number | null; readonly cursor?: string | null }
+    opts: {
+      readonly conversationId: number | null
+      readonly cursor?: string | null
+      readonly expiresAtMs?: number | null
+    }
   ): void {
-    this.attachClient(response, deviceId, options.conversationId, true, options.cursor ?? null)
+    this.attachClient(
+      response,
+      deviceId,
+      opts.conversationId,
+      true,
+      opts.cursor ?? null,
+      opts.expiresAtMs ?? null
+    )
   }
 
   private attachClient(
@@ -95,11 +106,13 @@ export class SseHub {
     deviceId: number,
     conversationId: number | null,
     multiplexed: boolean,
-    cursor: string | null
+    cursor: string | null,
+    expiresAtMs: number | null
   ): void {
     const client: SseClient = {
       response,
       deviceId,
+      expiresAtMs,
       conversationId,
       multiplexed,
       viewGeneration: 0,
@@ -134,32 +147,20 @@ export class SseHub {
     }
   }
 
-  /** Re-subscribes global clients when the desktop switches active conversation. */
   refreshViewSubscriptions(): void {
-    for (const client of [...this.clients]) {
-      if (client.conversationId === null) this.attachView(client)
-    }
+    for (const c of [...this.clients]) if (c.conversationId === null) this.attachView(c)
   }
-
-  /** Removes buffered device-targeted events (e.g. OAuth prompts) on downgrade or revoke. */
   purgeDeviceEvents(deviceId: number): void {
     this.ringBuffer.purgeTargetDevice(deviceId)
   }
-
-  /** Closes every stream belonging to a device — revocation is immediate. */
   dropDevice(deviceId: number): void {
     this.ringBuffer.purgeTargetDevice(deviceId)
-    for (const client of [...this.clients]) if (client.deviceId === deviceId) this.detach(client)
+    for (const c of [...this.clients]) if (c.deviceId === deviceId) this.detach(c)
   }
-
-  /** Fan-out hook called by main for global (non-pinned) session event streams only. */
   onSessionEvent(event: { type?: string }): void {
     const type = event.type ?? ''
-    if (!REMOTE_EVENT_TYPES.has(type)) return
-    this.broadcastGlobal(type, event)
+    if (REMOTE_EVENT_TYPES.has(type)) this.broadcastGlobal(type, event)
   }
-
-  /** Broadcasts updated remote control capabilities to every connected SSE client. */
   broadcastControl(capabilities: RemoteCapabilities): void {
     this.broadcast('control_update', capabilities)
   }
@@ -237,8 +238,12 @@ export class SseHub {
   private broadcastGlobal = (type: string, data: unknown) =>
     this.emit(type, data, { globalOnly: true })
 
-  /** Node owns the queue; bound backlog for slow consumers while permitting large single base snapshots on idle sockets. */
+  /** Node owns the queue; bound backlog for slow consumers while enforcing zero-grace device expiry. */
   private writeFrame(client: SseClient, frame: string): void {
+    if (client.expiresAtMs !== null && this.now() >= client.expiresAtMs) {
+      this.detach(client)
+      return
+    }
     const frameBytes = Buffer.byteLength(frame)
     const queuedBytes = client.response.writableLength
     const exceedsBacklog = queuedBytes > 0 && queuedBytes + frameBytes > MAX_BUFFERED_BYTES
@@ -273,11 +278,10 @@ export class SseHub {
       this.keepalive = null
     }
     client.viewGeneration += 1
-    const stop = client.stopView
+    const { stopView, stopEvents } = client
     client.stopView = null
-    if (stop) void stop().catch(() => undefined)
-    const stopEvents = client.stopEvents
     client.stopEvents = null
+    if (stopView) void stopView().catch(() => undefined)
     if (stopEvents) void stopEvents().catch(() => undefined)
   }
   private detach(client: SseClient): void {

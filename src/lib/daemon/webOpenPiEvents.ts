@@ -20,7 +20,7 @@ import {
 } from '../ipc'
 import { daemonCapabilitiesSchema } from './daemonClient'
 import { reviewSeenBucketSnapshotSchema, type ReviewSeenBucketSnapshot } from '../reviewSeenStorage'
-import { setRuntimeCapabilities } from './runtimeCapabilities'
+import { applyRuntimeCapabilityPatch } from './runtimeCapabilities'
 import type { SseFrame } from './sseStream'
 import type { KeyedReplayChannel } from './webOpenPiHelpers'
 import { conversationViewPatchSchema, type ConversationViewPatch } from '../ipc'
@@ -113,7 +113,7 @@ export function dispatchGlobalFrame(target: GlobalFrameTarget, frame: SseFrame):
     case 'control_update': {
       const parsed = daemonCapabilitiesSchema.safeParse(frame.data)
       if (parsed.success) {
-        setRuntimeCapabilities({ controlEnabled: parsed.data.controlEnabled })
+        applyRuntimeCapabilityPatch(parsed.data)
       }
       return
     }

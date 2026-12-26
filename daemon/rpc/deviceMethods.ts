@@ -5,6 +5,10 @@ import {
   type DeviceRole,
   type RemoteDeviceStore,
 } from '../../server/remote/devices'
+import {
+  MAX_VIEWER_DEVICE_TTL_MINUTES,
+  MIN_VIEWER_DEVICE_TTL_MINUTES,
+} from '../../server/remote/viewerInvites'
 import type { RemoteDevice } from '../../src/lib/ipc'
 import { defineRpcMethod, DEFAULT_RPC_MAX_BODY_BYTES, RpcError, type RpcMethodSpec } from './types'
 
@@ -28,6 +32,18 @@ const setDeviceRoleSchema = z
   })
   .strict()
 
+const createViewerInviteSchema = z
+  .object({
+    name: z.string().trim().min(1).max(64).optional(),
+    deviceTtlMinutes: z
+      .number()
+      .int()
+      .min(MIN_VIEWER_DEVICE_TTL_MINUTES)
+      .max(MAX_VIEWER_DEVICE_TTL_MINUTES)
+      .optional(),
+  })
+  .strict()
+
 function toPublicDevice(row: {
   id: number
   name: string
@@ -35,6 +51,7 @@ function toPublicDevice(row: {
   createdAt: string
   lastSeenAt: string | null
   revokedAt: string | null
+  expiresAt?: string | null
 }): RemoteDevice {
   return {
     id: row.id,
@@ -43,6 +60,7 @@ function toPublicDevice(row: {
     createdAt: row.createdAt,
     lastSeenAt: row.lastSeenAt,
     revokedAt: row.revokedAt,
+    expiresAt: row.expiresAt ?? null,
   }
 }
 
@@ -55,6 +73,13 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
         maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
         schema: emptyObjectSchema,
         handler: async (_input, context) => {
+          if (context.role !== 'owner') {
+            throw new RpcError(
+              403,
+              'insufficient_role',
+              'Only owner devices can list paired devices.'
+            )
+          }
           const rows = await deps.deviceStore.list()
           return {
             devices: rows.map(toPublicDevice),
@@ -125,6 +150,13 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
           if (result === 'not_found') {
             throw new RpcError(404, 'device_not_found', 'Device not found or already revoked.')
           }
+          if (result === 'expiring_device') {
+            throw new RpcError(
+              409,
+              'cannot_modify_expiring_device',
+              'Cannot change role of a time-limited viewer device.'
+            )
+          }
           if (result === 'last_owner') {
             throw new RpcError(
               409,
@@ -134,6 +166,15 @@ export function buildDeviceRpcMethods(deps: DeviceRpcDeps): ReadonlyArray<[strin
           }
           return { ok: true, deviceId, role }
         },
+      }),
+    ],
+    [
+      'devices.createViewerInvite',
+      defineRpcMethod({
+        access: 'admin',
+        maxBodyBytes: DEFAULT_RPC_MAX_BODY_BYTES,
+        schema: createViewerInviteSchema,
+        handler: (input) => deps.auth.createViewerInvite(input),
       }),
     ],
   ]

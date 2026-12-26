@@ -47,7 +47,7 @@ describe('typed policy preferences RPC', () => {
     expect(JSON.parse(initial.text).data).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: false,
+      sandboxStrictHomeReads: true,
     })
 
     // Read-only paired devices cannot mutate policy preferences.
@@ -56,11 +56,11 @@ describe('typed policy preferences RPC', () => {
       'POST',
       '/api/rpc/permissions.setPolicyPreference',
       ctx.headers,
-      JSON.stringify({ key: 'sandboxStrictHomeReads', value: true })
+      JSON.stringify({ key: 'sandboxStrictHomeReads', value: false })
     )
     expect(deniedMutate.status).toBe(403)
 
-    // Control-enabled paired devices can toggle the 3 allowlisted keys only.
+    // Control-enabled paired devices can toggle the 3 allowlisted keys only (true -> false opt-out).
     ctx.setControl(true)
     const unknownKey = await sendRaw(
       ctx.server.port,
@@ -76,13 +76,13 @@ describe('typed policy preferences RPC', () => {
       'POST',
       '/api/rpc/permissions.setPolicyPreference',
       ctx.headers,
-      JSON.stringify({ key: 'sandboxStrictHomeReads', value: true })
+      JSON.stringify({ key: 'sandboxStrictHomeReads', value: false })
     )
     expect(updated.status).toBe(200)
     expect(JSON.parse(updated.text).data).toEqual({
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: true,
+      sandboxStrictHomeReads: false,
     })
 
     const reread = await sendRaw(
@@ -93,6 +93,6 @@ describe('typed policy preferences RPC', () => {
       '{}'
     )
     expect(reread.status).toBe(200)
-    expect(JSON.parse(reread.text).data.sandboxStrictHomeReads).toBe(true)
+    expect(JSON.parse(reread.text).data.sandboxStrictHomeReads).toBe(false)
   })
 })
