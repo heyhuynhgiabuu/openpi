@@ -9,11 +9,11 @@ import {
   type ExecutionEnv,
   type FileInfo,
   type Result,
-  type TextLine,
   type TextLineReader,
 } from '@earendil-works/pi-durable/env'
 import { checkProtectedPath } from '../../services/protectedPaths'
 import { assertNoSymlinkComponents } from '../../services/workspacePath'
+import { createFdTextLineReader } from './gondolinLineReader'
 import { GUEST_WORKSPACE, isGondolinShadowedVfsPath } from './gondolinPolicy'
 
 export const O_NOFOLLOW_FLAG = fs.constants.O_NOFOLLOW ?? 0
@@ -178,44 +178,40 @@ export function safeOpenTextLineReader(
   rawPath: string,
   context: Context
 ): Result<TextLineReader, FileError> {
-  const text = safeReadTextFile(canonicalWorkspace, hostPath, rawPath, context)
-  if (!text.ok) return text
-  const parts: TextLine[] = []
-  const raw = text.value
-  let start = 0
-  for (let i = 0; i < raw.length; i += 1) {
-    if (raw.charCodeAt(i) === 10) {
-      const end = i > start && raw.charCodeAt(i - 1) === 13 ? i - 1 : i
-      parts.push({ text: raw.slice(start, end), terminated: true })
-      start = i + 1
-    }
+  if (context.abortSignal?.aborted) return err(new FileError('aborted', 'aborted', rawPath))
+  const opened = safeOpenReadFd(canonicalWorkspace, hostPath, rawPath)
+  if (!opened.ok) return opened
+  let fdClosed = false
+  const closeOnce = () => {
+    if (fdClosed) return
+    fdClosed = true
+    closeQuietly(opened.value.fd)
   }
-  if (start < raw.length) parts.push({ text: raw.slice(start), terminated: false })
-  let idx = 0
-  return ok({
-    async readLine(ctx) {
-      if (ctx.abortSignal?.aborted) return err(new FileError('aborted', 'aborted', rawPath))
-      return ok(idx < parts.length ? parts[idx++] : undefined)
-    },
-    async close() {
-      idx = parts.length
-    },
-  })
+  return ok(createFdTextLineReader(opened.value.fd, rawPath, closeOnce, mapFsError))
 }
 
-export function safeReadTextLines(
+export async function safeReadTextLines(
   canonicalWorkspace: string,
   hostPath: string,
   rawPath: string,
   opts: { maxLines?: number } | undefined,
   context: Context
-): Result<string[], FileError> {
+): Promise<Result<string[], FileError>> {
   if (opts?.maxLines !== undefined && opts.maxLines <= 0) return ok([])
-  const text = safeReadTextFile(canonicalWorkspace, hostPath, rawPath, context)
-  if (!text.ok) return text
-  const lines = text.value.length === 0 ? [] : text.value.replace(/\r\n/g, '\n').split('\n')
-  if (lines.length > 0 && lines[lines.length - 1] === '' && text.value.endsWith('\n')) lines.pop()
-  return ok(opts?.maxLines !== undefined ? lines.slice(0, opts.maxLines) : lines)
+  const opened = safeOpenTextLineReader(canonicalWorkspace, hostPath, rawPath, context)
+  if (!opened.ok) return opened
+  const lines: string[] = []
+  try {
+    while (opts?.maxLines === undefined || lines.length < opts.maxLines) {
+      const line = await opened.value.readLine(context)
+      if (!line.ok) return line
+      if (line.value === undefined) break
+      lines.push(line.value.text)
+    }
+    return ok(lines)
+  } finally {
+    await opened.value.close(context)
+  }
 }
 
 export async function safeOpenBinaryReader(

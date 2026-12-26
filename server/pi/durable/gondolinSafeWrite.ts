@@ -48,7 +48,12 @@ function ensureSafeParentDirs(
         const mCode =
           mkdirErr && typeof mkdirErr === 'object' && 'code' in mkdirErr ? mkdirErr.code : undefined
         if (mCode !== 'EEXIST') return mapFsError(mkdirErr, rawPath)
-        const st = fs.lstatSync(cursor)
+        let st: fs.Stats
+        try {
+          st = fs.lstatSync(cursor)
+        } catch (lstatErr) {
+          return mapFsError(lstatErr, rawPath)
+        }
         if (st.isSymbolicLink() || !st.isDirectory()) {
           return new FileError(
             'permission_denied',

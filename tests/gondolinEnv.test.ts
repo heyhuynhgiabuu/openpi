@@ -180,6 +180,26 @@ describe('createGondolinExecutionEnv', () => {
     )
     expect(missingReader.ok).toBe(false)
     if (!missingReader.ok) expect(missingReader.error.code).toBe('not_found')
+
+    // Streaming text line reader honors maxLines, CRLF/LF, >64 KiB multi-byte UTF-8 boundaries, and early close.
+    const longLine = `${'a'.repeat(65_534)}🚀xinn chào`
+    const bigContent = `\uFEFFfirst\r\nsecond\n${longLine}\nfourth`
+    fs.writeFileSync(path.join(workspace, 'big.txt'), bigContent, 'utf8')
+    const head2 = await env.readTextLines('/workspace/big.txt', { maxLines: 2 }, BACKGROUND_CONTEXT)
+    expect(head2.ok && head2.value).toEqual(['first', 'second'])
+
+    const allLines = await env.readTextLines('/workspace/big.txt', undefined, BACKGROUND_CONTEXT)
+    expect(allLines.ok && allLines.value).toEqual(['first', 'second', longLine, 'fourth'])
+
+    const lineReader = await env.openTextLineReader('/workspace/big.txt', BACKGROUND_CONTEXT)
+    expect(lineReader.ok).toBe(true)
+    if (lineReader.ok) {
+      const first = await lineReader.value.readLine(BACKGROUND_CONTEXT)
+      expect(first.ok && first.value).toEqual({ text: 'first', terminated: true })
+      await lineReader.value.close(BACKGROUND_CONTEXT)
+      const afterClose = await lineReader.value.readLine(BACKGROUND_CONTEXT)
+      expect(afterClose.ok && afterClose.value).toBeUndefined()
+    }
   })
 
   it('execs inside Gondolin VM with /workspace cwd, strips host env, streams output, handles abort, and fails closed on VM error', async () => {
