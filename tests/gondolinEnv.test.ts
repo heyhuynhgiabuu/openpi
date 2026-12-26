@@ -117,6 +117,23 @@ describe('createGondolinExecutionEnv', () => {
     )
     expect(danglingGitRes.ok).toBe(false)
     if (!danglingGitRes.ok) expect(danglingGitRes.error.code).toBe('permission_denied')
+
+    // Nested .env* directory paths (direct or via symlink) match VM ShadowProvider parity.
+    fs.mkdirSync(path.join(workspace, '.env.dir'), { recursive: true })
+    fs.writeFileSync(path.join(workspace, '.env.dir', 'token'), 'secret', 'utf8')
+    fs.symlinkSync(path.join(workspace, '.env.dir'), path.join(workspace, 'env-link'))
+    for (const p of [
+      '/workspace/.env.dir/token',
+      '/workspace/.env/secret',
+      '/workspace/env-link/token',
+    ]) {
+      const readRes = await env.readTextFile(p, BACKGROUND_CONTEXT)
+      expect(readRes.ok, `read ${p}`).toBe(false)
+      if (!readRes.ok) expect(readRes.error.code, `read ${p}`).toBe('permission_denied')
+      const writeRes = await env.writeFile(p, 'x', BACKGROUND_CONTEXT)
+      expect(writeRes.ok, `write ${p}`).toBe(false)
+      if (!writeRes.ok) expect(writeRes.error.code, `write ${p}`).toBe('permission_denied')
+    }
   })
 
   it('execs inside Gondolin VM with /workspace cwd, strips host env, streams output, handles abort, and fails closed on VM error', async () => {

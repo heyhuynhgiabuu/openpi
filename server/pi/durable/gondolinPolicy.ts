@@ -130,6 +130,13 @@ export function rejectUnsafeSymlinkPrefix(
         rawPath
       )
     }
+    if (isGondolinShadowedVfsPath(resolvedRel)) {
+      return new FileError(
+        'permission_denied',
+        'Gondolin workspace jail: symlink targets shadowed path',
+        rawPath
+      )
+    }
   }
   return null
 }

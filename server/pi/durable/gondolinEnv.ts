@@ -14,6 +14,7 @@ import { execInGondolinVm } from './gondolinExec'
 import {
   GUEST_WORKSPACE,
   isGondolinShadowedSegment,
+  isGondolinShadowedVfsPath,
   mapGondolinGuestPathToHost,
   rejectUnsafeSymlinkPrefix,
 } from './gondolinPolicy'
@@ -85,6 +86,15 @@ export function resolveJailedWorkspacePath(
   if (!guestPath) {
     return err(
       new FileError('permission_denied', 'Path escapes Gondolin mounted workspace', rawPath)
+    )
+  }
+  if (isGondolinShadowedVfsPath(guestPath)) {
+    return err(
+      new FileError(
+        'permission_denied',
+        'Gondolin workspace jail: shadowed path is blocked',
+        rawPath
+      )
     )
   }
   return ok({ hostPath: canonicalHostPath, guestPath })
