@@ -1,4 +1,4 @@
-import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import http, { type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { createCfAccessVerifier, enforceCfAccessHttp, type CfAccessConfig } from './cfAccess'
 import {
@@ -88,53 +88,92 @@ export async function startDevPreviewProxy(
         dialed.socket.destroy()
         return
       }
+      activeSockets.add(dialed.socket)
+      dialed.socket.once('close', () => activeSockets.delete(dialed.socket))
 
-      const headers = sanitizeUpstreamHeaders(request.headers, dialed.hostHeader)
+      const headers = {
+        ...sanitizeUpstreamHeaders(request.headers, dialed.hostHeader),
+        connection: 'close',
+      }
       await new Promise<void>((resolve) => {
         let settled = false
+        let cleanupListeners: (() => void) | null = null
         const done = () => {
           if (settled) return
           settled = true
+          cleanupListeners?.()
+          if (!dialed.socket.destroyed) dialed.socket.destroy()
           resolve()
         }
-        const upstreamReq = http.request(
-          {
-            hostname: dialed.host,
-            family: dialed.family,
-            port: entry.port,
-            method: request.method ?? 'GET',
-            path: targetPath,
-            headers,
-            agent: false,
-            createConnection: () => dialed.socket,
-            timeout: UPSTREAM_REQUEST_TIMEOUT_MS,
-          },
-          (upstreamRes) => {
-            const sanitized = sanitizeDownstreamHeaders(
-              upstreamRes.headers,
-              entry.port,
-              previewOrigin
-            )
-            response.writeHead(upstreamRes.statusCode ?? 502, sanitized)
-            upstreamRes.pipe(response)
-            upstreamRes.once('end', done)
-            upstreamRes.once('error', () => {
-              if (!response.writableEnded) response.destroy()
-              done()
-            })
-          }
-        )
+
+        let upstreamReq: http.ClientRequest
+        try {
+          // Omit `agent: false` so Node uses `createConnection` directly without pooling or leaking `dialed.socket`.
+          upstreamReq = http.request(
+            {
+              hostname: dialed.host,
+              family: dialed.family,
+              port: entry.port,
+              method: request.method ?? 'GET',
+              path: targetPath,
+              headers,
+              createConnection: () => dialed.socket,
+              timeout: UPSTREAM_REQUEST_TIMEOUT_MS,
+            },
+            (upstreamRes) => {
+              const sanitized = sanitizeDownstreamHeaders(
+                upstreamRes.headers,
+                entry.port,
+                previewOrigin
+              )
+              response.writeHead(upstreamRes.statusCode ?? 502, sanitized)
+              upstreamRes.pipe(response)
+              upstreamRes.once('end', done)
+              upstreamRes.once('close', () => {
+                if (!upstreamRes.complete && !response.destroyed) response.destroy()
+                done()
+              })
+              upstreamRes.once('error', () => {
+                if (!response.writableEnded) response.destroy()
+                done()
+              })
+            }
+          )
+        } catch {
+          sendPlain(response, 502, 'Dev preview upstream unavailable')
+          done()
+          return
+        }
+
+        const abortUpstream = () => {
+          if (!upstreamReq.destroyed) upstreamReq.destroy()
+          done()
+        }
+        const onResponseClose = () => {
+          if (!response.writableEnded) abortUpstream()
+          else done()
+        }
+        cleanupListeners = () => {
+          request.unpipe(upstreamReq)
+          request.off('aborted', abortUpstream)
+          request.off('error', abortUpstream)
+          response.off('close', onResponseClose)
+        }
+
         upstreamReq.once('timeout', () => {
           upstreamReq.destroy(new Error('Upstream dev server timed out'))
         })
         upstreamReq.once('error', () => {
-          sendPlain(response, 502, 'Dev preview upstream unavailable')
+          if (response.headersSent) {
+            if (!response.destroyed) response.destroy()
+          } else {
+            sendPlain(response, 502, 'Dev preview upstream unavailable')
+          }
           done()
         })
-        response.once('close', () => {
-          if (!upstreamReq.destroyed) upstreamReq.destroy()
-          done()
-        })
+        request.once('aborted', abortUpstream)
+        request.once('error', abortUpstream)
+        response.once('close', onResponseClose)
         request.pipe(upstreamReq)
       })
     } catch {
