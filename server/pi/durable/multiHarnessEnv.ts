@@ -1,4 +1,3 @@
-import path from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import type {
   ConversationRecord,
@@ -9,13 +8,14 @@ import type {
 } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
-import { isWindowsRemotePath } from '../../git/remotePath'
 import { createGondolinExecutionEnv } from './gondolinEnv'
+import { attachGondolinOrchestratorWatch } from './gondolinVm'
 import { conversationIdOf } from './ids'
 import { isSplitOrchestrator, OrchestratorDoc } from './orchestratorDoc'
 import { ConversationPolicyDoc } from './policyDoc'
 import type { RemoteReviewReadResult } from './review'
 import {
+  canonicalizeRemoteEnvPath,
   createMultiExecutionEnvManager,
   WorkspaceEnvDoc,
   type MultiExecutionEnvManager,
@@ -61,6 +61,8 @@ export interface MultiHarnessEnvController {
     cwd: string,
     options?: { readonly readOnlyWorkspace?: boolean; readonly rootConversationId?: number }
   ): Promise<ExecutionEnv>
+  syncOrchestratorReadOnly(conversationId: number, readOnly: boolean): void
+  evictGondolinConversation(conversationId: number): Promise<void>
   evictTarget(targetId: string): void
   close(): Promise<void>
 }
@@ -85,6 +87,7 @@ export function effectiveAgentCwd(workspaceKey: string): string {
 
 export function createMultiHarnessEnvController(
   options: MultiExecutionEnvOptions & {
+    getHarness?: () => Harness | null
     resolveOwnerRootId?: (conversationId: number, ctx: Context) => Promise<number | undefined>
     isStrictHomeReadsEnabled?: () => boolean
     resolveConversationReadOnlyDirs?: (
@@ -95,6 +98,20 @@ export function createMultiHarnessEnvController(
 ): MultiHarnessEnvController {
   const manager = createMultiExecutionEnvManager(options)
   const envStates = new Map<number, WorkspaceEnvState>()
+  const orchWatchStops = new Map<number, () => Promise<void>>()
+
+  const ensureOrchWatch = (poolKey: number): void => {
+    if (orchWatchStops.has(poolKey) || !options.gondolinPool) return
+    const harness = options.getHarness?.()
+    if (!harness) return
+    const pool = options.gondolinPool
+    orchWatchStops.set(
+      poolKey,
+      attachGondolinOrchestratorWatch(harness, poolKey, (ro) =>
+        pool.setReadOnlyResolver(poolKey, () => ro)
+      )
+    )
+  }
 
   const resolveForMode = (
     state: Exclude<WorkspaceEnvState, { kind: 'remote' }>,
@@ -111,6 +128,7 @@ export function createMultiHarnessEnvController(
         const poolKey = rootId ?? id
         const isReadOnly = () => readOnlyWorkspace
         pool.setReadOnlyResolver(poolKey, isReadOnly)
+        ensureOrchWatch(poolKey)
         return createGondolinExecutionEnv(local, {
           conversationId: id,
           workspacePath: cwd,
@@ -232,11 +250,10 @@ export function createMultiHarnessEnvController(
       if (!state || state.kind !== 'remote') return null
       const remoteEnv = await manager.envForRemote(state.targetId, state.remoteCwd)
       const info = await remoteEnv.fileInfo(remotePath, ctx)
-      if (!info.ok) {
+      if (!info.ok)
         return info.error.code === 'not_found'
           ? { exists: false }
           : { exists: true, unpreviewable: true }
-      }
       if (info.value.size > MAX_REVIEW_REMOTE_BYTES) return { exists: true, unpreviewable: true }
       const read = await remoteEnv.readTextFile(remotePath, ctx)
       if (!read.ok || read.value.includes('\0')) return { exists: true, unpreviewable: true }
@@ -247,26 +264,7 @@ export function createMultiHarnessEnvController(
       const state = envStates.get(conversationId)
       if (!state || state.kind !== 'remote') return null
       const remoteEnv = await manager.envForRemote(state.targetId, state.remoteCwd)
-      const direct = await remoteEnv.canonicalPath(remotePath, ctx)
-      if (direct.ok) return direct.value
-      if (direct.error.code !== 'not_found') return null
-      const isWin = isWindowsRemotePath(remotePath) || isWindowsRemotePath(state.remoteCwd)
-      const pathMod = isWin ? path.win32 : path.posix
-      const missing: string[] = []
-      let cursor = isWin ? remotePath.replace(/\//g, '\\') : remotePath
-      for (let hops = 0; hops < 64; hops += 1) {
-        const parent = pathMod.dirname(cursor)
-        if (!parent || parent === cursor) return null
-        missing.unshift(pathMod.basename(cursor))
-        cursor = parent
-        const res = await remoteEnv.canonicalPath(cursor, ctx)
-        if (res.ok) {
-          const joined = pathMod.join(res.value, ...missing)
-          return isWin ? joined.replace(/\\/g, '/') : joined
-        }
-        if (res.error.code !== 'not_found') return null
-      }
-      return null
+      return canonicalizeRemoteEnvPath(remoteEnv, state.remoteCwd, remotePath, ctx)
     },
 
     async resolveExecutionEnvForConversation(conversationId, cwd, resolveOptions) {
@@ -281,10 +279,22 @@ export function createMultiHarnessEnvController(
       )
     },
 
+    syncOrchestratorReadOnly: (id, ro) => options.gondolinPool?.setReadOnlyResolver(id, () => ro),
+    async evictGondolinConversation(id) {
+      const stop = orchWatchStops.get(id)
+      orchWatchStops.delete(id)
+      await Promise.allSettled([stop?.(), options.gondolinPool?.evictConversation(id)])
+    },
     evictTarget: (targetId) => manager.evictTarget(targetId),
     async close() {
       envStates.clear()
-      await Promise.allSettled([options.gondolinPool?.closeAll(), manager.close()])
+      const stops = [...orchWatchStops.values()]
+      orchWatchStops.clear()
+      await Promise.allSettled([
+        ...stops.map((s) => s()),
+        options.gondolinPool?.closeAll(),
+        manager.close(),
+      ])
     },
   }
 }

@@ -217,3 +217,25 @@ export function mapGondolinGuestPathToHost(target: string, canonicalWorkspace: s
   }
   return target
 }
+
+/**
+ * Reject any guest-created symlink whose resolved target escapes `/workspace` or points into
+ * shadowed `.git` / `.env*` paths.
+ */
+export function isUnsafeGondolinSymlinkTarget(linkVfsPath: string, target: string): boolean {
+  if (!target || target.includes('\0')) return true
+  const cleanTarget = target.replace(/\\/g, '/')
+  let resolvedGuest: string
+  if (cleanTarget.startsWith('/')) {
+    resolvedGuest = path.posix.normalize(cleanTarget)
+  } else {
+    const cleanLink = linkVfsPath.replace(/\\/g, '/').replace(/^\/+/, '')
+    const guestLink = path.posix.join(GUEST_WORKSPACE, cleanLink)
+    resolvedGuest = path.posix.resolve(path.posix.dirname(guestLink), cleanTarget)
+  }
+  if (resolvedGuest !== GUEST_WORKSPACE && !resolvedGuest.startsWith(`${GUEST_WORKSPACE}/`)) {
+    return true
+  }
+  const subPath = resolvedGuest.slice(GUEST_WORKSPACE.length) || '/'
+  return isGondolinShadowedVfsPath(subPath)
+}

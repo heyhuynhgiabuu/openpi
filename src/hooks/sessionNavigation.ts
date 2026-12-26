@@ -89,14 +89,22 @@ export function createSessionNavigation(deps: SessionNavigationDeps) {
     return deps.sessionIndex.selectedWorkspaceForQuery() ?? ready?.rootCwd ?? ready?.cwd
   }
 
-  const createNewSession = async (mode?: 'local' | 'worktree', baseBranch?: string) => {
+  const createNewSession = async (
+    mode?: 'local' | 'worktree',
+    baseBranch?: string,
+    executionBackend?: 'local' | 'gondolin'
+  ) => {
     const previousStack = deps.getParentStack()
     deps.setError(null)
     const cwd = newSessionTarget()
     if (!cwd) return
     deps.setParentStack([])
     try {
-      await deps.api.newSession(cwd, mode, baseBranch)
+      if (executionBackend !== undefined) {
+        await deps.api.newSession(cwd, mode, baseBranch, executionBackend)
+      } else {
+        await deps.api.newSession(cwd, mode, baseBranch)
+      }
     } catch (error) {
       deps.setParentStack(previousStack)
       deps.setError(error instanceof Error ? error.message : String(error))

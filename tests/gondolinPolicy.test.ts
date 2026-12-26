@@ -14,6 +14,7 @@ import {
   evaluateGondolinRequestUrl,
   isGondolinShadowedVfsPath,
   isMutatingGondolinVfsOp,
+  isUnsafeGondolinSymlinkTarget,
   scopeSecretsToAllowedEgress,
 } from '../server/pi/durable/gondolinPolicy'
 
@@ -85,6 +86,19 @@ describe('gondolinPolicy VFS shadow, egress rules, and real createHttpHooks isol
     await expect(shadow.stat('/.git')).rejects.toThrow(/ENOENT|ERRNO_2/)
     await expect(shadow.stat('/.env.local')).rejects.toThrow(/ENOENT|ERRNO_2/)
     expect((await shadow.stat('/.env.example')).isFile()).toBe(true)
+
+    // Guest VFS symlink target validation rejects escapes and shadowed targets.
+    for (const bad of [
+      '/etc/passwd',
+      '/Users/admin/.aws',
+      '../../etc/passwd',
+      '/workspace/.git/config',
+      '../.env.local',
+    ]) {
+      expect(isUnsafeGondolinSymlinkTarget('/sub/link', bad), bad).toBe(true)
+    }
+    expect(isUnsafeGondolinSymlinkTarget('/sub/link', '/workspace/src/a.ts')).toBe(false)
+    expect(isUnsafeGondolinSymlinkTarget('/sub/link', './sibling.ts')).toBe(false)
   })
 
   it('enforces curated allowlist, explicit Allow/Deny rules, and never lets secret hosts bypass egress', () => {

@@ -27,6 +27,7 @@ export interface SessionSubHeaderProps {
   canFork?: boolean
   onNewSession: () => void
   onNewWorktreeSession?: () => void
+  onNewGondolinSession?: () => void
   overviewOpen?: boolean
   onToggleOverview?: () => void
   rightPanelOpen?: boolean
@@ -237,6 +238,7 @@ export function SessionSubHeader(props: SessionSubHeaderProps) {
             canFork={props.canFork}
             onNewSession={props.onNewSession}
             onNewWorktreeSession={props.onNewWorktreeSession}
+            onNewGondolinSession={props.onNewGondolinSession}
           />
         </div>
       </div>

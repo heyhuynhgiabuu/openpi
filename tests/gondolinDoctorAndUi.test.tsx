@@ -4,6 +4,7 @@ import { flush } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkGondolin } from '../daemon/cli/doctorChecks'
 import { GondolinSecretsCard } from '../src/components/customizations/GondolinSecretsCard'
+import { TopBarMoreMenu } from '../src/components/TopBarMoreMenu'
 import type { GondolinSecretMeta } from '../src/lib/ipc/gondolin'
 
 describe('Gondolin doctor check and GondolinSecretsCard UI', () => {
@@ -75,5 +76,39 @@ describe('Gondolin doctor check and GondolinSecretsCard UI', () => {
     fireEvent.click(getByLabelText('Delete secret GH_TOKEN'))
     await waitFor(() => expect(deleteSecret).toHaveBeenCalledWith('GH_TOKEN'))
     expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('TopBarMoreMenu routes New in Micro-VM through onNewGondolinSession and hides when omitted', () => {
+    const onNewGondolinSession = vi.fn()
+    const { getByLabelText, getByText } = render(() => (
+      <TopBarMoreMenu
+        sessionName="Test"
+        sessionPath="durable://1"
+        workspacePath="/tmp/worktrees/wt-1"
+        isPinned={false}
+        onRename={vi.fn()}
+        onNewSession={vi.fn()}
+        onNewWorktreeSession={vi.fn()}
+        onNewGondolinSession={onNewGondolinSession}
+      />
+    ))
+    fireEvent.click(getByLabelText('More session actions'))
+    flush()
+    fireEvent.click(getByText('New in Micro-VM (Worktree)'))
+    expect(onNewGondolinSession).toHaveBeenCalledTimes(1)
+
+    const { getByLabelText: getBtn2, queryByText } = render(() => (
+      <TopBarMoreMenu
+        sessionName="Remote"
+        sessionPath="durable://2"
+        workspacePath="ssh://host/repo"
+        isPinned={false}
+        onRename={vi.fn()}
+        onNewSession={vi.fn()}
+      />
+    ))
+    fireEvent.click(getBtn2('More session actions'))
+    flush()
+    expect(queryByText(/New in Micro-VM/)).toBeNull()
   })
 })

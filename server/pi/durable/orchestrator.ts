@@ -54,7 +54,7 @@ const MAX_PLAN_CHARS = 8_000
 const exitPlanParams = obj({
   plan: str({
     description:
-      'Complete, concrete execution plan for the Executor model (files, steps, verification commands, and explicit "Re-plan if:" conditions).',
+      'Complete execution plan for the Executor (files, steps, verification, and "Re-plan if:" conditions).',
     minLength: 1,
   }),
 })
@@ -62,17 +62,15 @@ const exitPlanParams = obj({
 const enterPlanParams = obj({
   summary: str({
     description:
-      'Concise status report of what is done, what was verified, what failed or drifted, and what decision is needed from the Planner.',
+      'Status report of what is done, verified, failed/drifted, and what decision is needed from the Planner.',
     minLength: 1,
   }),
-  reason: opt(
-    str({
-      description: 'Short label for why control is returning to the Planner.',
-    })
-  ),
+  reason: opt(str({ description: 'Short label for why control is returning to the Planner.' })),
 })
 
-export function createOrchestratorExtension(): Extension<ToolRegistration> {
+export function createOrchestratorExtension(options?: {
+  onReadOnlyPhaseChange?: (conversationId: number, readOnly: boolean) => void
+}): Extension<ToolRegistration> {
   const exitPlanTool = defineTool({
     name: EXIT_PLAN_MODE_TOOL,
     description:
@@ -121,6 +119,7 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       if (!outcome.ok) {
         return { output: [{ type: 'text', text: outcome.error }], isError: true }
       }
+      options?.onReadOnlyPhaseChange?.(Number(api.conversationId), false)
       return {
         output: [
           {
@@ -177,6 +176,7 @@ export function createOrchestratorExtension(): Extension<ToolRegistration> {
       if (!outcome.ok) {
         return { output: [{ type: 'text', text: outcome.error }], isError: true }
       }
+      options?.onReadOnlyPhaseChange?.(Number(api.conversationId), true)
       const header = args.reason
         ? `[plan review] Plan mode is on (${args.reason}). Planner model is now active.`
         : '[plan review] Plan mode is on. Planner model is now active.'

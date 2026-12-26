@@ -117,9 +117,11 @@ export async function openMultiDurableHarness(
       foreign,
     }
   }
+  const syncOrchRo = (id: number, ro: boolean): void =>
+    env.envController.syncOrchestratorReadOnly(id, ro)
   const beforeSubmit = async (id: number) => {
     await env.permissions.clearTurnSkipPreApply(id)
-    await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
+    await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx, syncOrchRo)
     return requireTracked(id)
   }
   return {
@@ -174,7 +176,13 @@ export async function openMultiDurableHarness(
     getImageProcessor: () => env.getImageProcessor(),
     abort,
     configure: (id, change) => ops.configureConversation(requireTracked(id), change, ctx),
-    ...orchOps.createOrchestratorHarnessActions(harness, options.models, ctx, notifyOrchWatch),
+    ...orchOps.createOrchestratorHarnessActions(
+      harness,
+      options.models,
+      ctx,
+      notifyOrchWatch,
+      syncOrchRo
+    ),
     compact: (id, instructions) =>
       ops.compactConversation(harness, requireTracked(id), instructions, ctx),
     async executeBash(id, command, bash) {
@@ -215,19 +223,8 @@ export async function openMultiDurableHarness(
     promptCommands: async (cwd) =>
       options.userAgentDir ? slashCommandsOf(await env.resolveCustomizations(cwd)) : [],
     diagnostics: () => env.diagnostics,
-    getConversationSnapshot: (id, meta, limit) => {
-      const e = requireTracked(id)
-      return viewOps.snapshotConversationView(
-        harness,
-        e.conversation,
-        meta,
-        e.queued.textFor,
-        ctx,
-        limit,
-        e.queued.draftFor,
-        options.models
-      )
-    },
+    getConversationSnapshot: (id, meta, limit) =>
+      readOps.snapshotTrackedView(harness, requireTracked(id), meta, limit, options.models, ctx),
     subscribeView: (conversationId, getMeta, listener, subOptions) =>
       readOps.subscribeTrackedView({
         harness,
@@ -275,9 +272,7 @@ export async function openMultiDurableHarness(
     clearTurnSkipPreApply: (id) => env.permissions.clearTurnSkipPreApply(id),
     isGondolinConversation: async (id) =>
       (await env.envController.ensureState(id, harness, ctx)).kind === 'gondolin',
-    evictGondolinConversation: async (id) => {
-      await options.gondolinPool?.evictConversation(id)
-    },
+    evictGondolinConversation: (id) => env.envController.evictGondolinConversation(id),
     waitIdle: () => harness.waitForIdle(ctx),
     async close(): Promise<void> {
       env.cancelAllBash()

@@ -1,6 +1,9 @@
+import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
+import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
+import { isWindowsRemotePath } from '../../git/remotePath'
 import {
   acceptHostKey,
   type Connection,
@@ -64,6 +67,34 @@ export interface OpenRemoteTerminalOptions {
   cols: number
   rows: number
   onData: (text: string) => void
+}
+
+export async function canonicalizeRemoteEnvPath(
+  remoteEnv: ExecutionEnv,
+  remoteCwd: string,
+  remotePath: string,
+  ctx: Context
+): Promise<string | null> {
+  const direct = await remoteEnv.canonicalPath(remotePath, ctx)
+  if (direct.ok) return direct.value
+  if (direct.error.code !== 'not_found') return null
+  const isWin = isWindowsRemotePath(remotePath) || isWindowsRemotePath(remoteCwd)
+  const pathMod = isWin ? path.win32 : path.posix
+  const missing: string[] = []
+  let cursor = isWin ? remotePath.replace(/\//g, '\\') : remotePath
+  for (let hops = 0; hops < 64; hops += 1) {
+    const parent = pathMod.dirname(cursor)
+    if (!parent || parent === cursor) return null
+    missing.unshift(pathMod.basename(cursor))
+    cursor = parent
+    const res = await remoteEnv.canonicalPath(cursor, ctx)
+    if (res.ok) {
+      const joined = pathMod.join(res.value, ...missing)
+      return isWin ? joined.replace(/\\/g, '/') : joined
+    }
+    if (res.error.code !== 'not_found') return null
+  }
+  return null
 }
 
 export interface MultiExecutionEnvOptions {

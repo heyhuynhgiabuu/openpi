@@ -125,6 +125,26 @@ export async function subscribeTrackedEvents(
   return trackStop(() => handle.stop())
 }
 
+export function snapshotTrackedView(
+  harness: Harness,
+  entry: TrackedConversation,
+  meta: ConversationViewMeta,
+  limit: number | undefined,
+  models: Models,
+  ctx: Context
+) {
+  return viewOps.snapshotConversationView(
+    harness,
+    entry.conversation,
+    meta,
+    entry.queued.textFor,
+    ctx,
+    limit,
+    entry.queued.draftFor,
+    models
+  )
+}
+
 export async function subscribeTrackedView(deps: {
   harness: Harness
   entry: TrackedConversation

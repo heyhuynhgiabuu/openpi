@@ -64,6 +64,15 @@ export function createTopBarDerived(deps: {
         }
       : undefined
   })
+  const onNewGondolinSession = createMemo(() => {
+    const target = session.newSessionTarget()
+    if (!target || isRemoteWorkspaceKey(target) || !window.openpi?.gondolin) return undefined
+    const mode = runtimeCapabilities().canCreateWorktree ? 'worktree' : 'local'
+    return () => {
+      exitHomescreen()
+      void session.createNewSession(mode, undefined, 'gondolin').catch(() => undefined)
+    }
+  })
   const selectSession = (path: string) => {
     if (path === memos.activeSessionPath()) {
       returnToActiveSession()
@@ -202,6 +211,7 @@ export function createTopBarDerived(deps: {
     visibleModels,
     gitUpstream,
     onNewWorktreeSession,
+    onNewGondolinSession,
     isPinnedSession,
     togglePinActive,
     archiveActive,

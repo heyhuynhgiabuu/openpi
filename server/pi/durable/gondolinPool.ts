@@ -2,14 +2,9 @@ import type { PermissionRule, SandboxStatus } from '../../../src/lib/permissionT
 import type { GondolinSecretStore } from '../../services/gondolinSecretStore'
 import { canonicalizeLocalPath } from '../../services/protectedPathsNorm'
 import type { GondolinVmLike } from './gondolinEnv'
-import {
-  computeGondolinAllowedHosts,
-  evaluateGondolinRequestUrl,
-  GUEST_WORKSPACE,
-  isGondolinShadowedVfsPath,
-  isMutatingGondolinVfsOp,
-  scopeSecretsToAllowedEgress,
-} from './gondolinPolicy'
+import { createRealGondolinVm, detectPlatformVmm, type GondolinVmFactoryParams } from './gondolinVm'
+
+export type { GondolinVmFactoryParams }
 
 const DEFAULT_IDLE_TTL_MS = 15 * 60_000
 const DEFAULT_SWEEP_INTERVAL_MS = 60_000
@@ -21,14 +16,6 @@ export interface GondolinStatus {
   readonly platform: string
   readonly arch: string
   readonly reason?: string
-}
-
-export interface GondolinVmFactoryParams {
-  readonly rootConversationId: number
-  readonly workspacePath: string
-  readonly isReadOnlyWorkspace: () => boolean
-  readonly getEgressRules: () => readonly PermissionRule[]
-  readonly secretStore?: GondolinSecretStore
 }
 
 export interface GondolinVmPoolOptions {
@@ -59,16 +46,43 @@ interface PooledVmEntry {
   readonly workspacePath: string
   isReadOnly: () => boolean
   lastUsedAt: number
+  activeExecs: number
   vm?: GondolinVmLike
   starting?: Promise<GondolinVmLike>
   evicted: boolean
 }
 
-function detectPlatformVmm(platform: NodeJS.Platform, arch: string): 'krun' | 'qemu' | 'none' {
-  if (platform === 'darwin' && arch === 'arm64') return 'krun'
-  if (platform === 'linux' && (arch === 'x64' || arch === 'arm64')) return 'krun'
-  if (platform === 'darwin' && arch === 'x64') return 'qemu'
-  return 'none'
+function wrapPooledVm(
+  entry: PooledVmEntry,
+  rawVm: GondolinVmLike,
+  now: () => number
+): GondolinVmLike {
+  return {
+    backend: rawVm.backend,
+    close: () => rawVm.close(),
+    exec(command, opts) {
+      entry.activeExecs += 1
+      entry.lastUsedAt = now()
+      let released = false
+      const release = () => {
+        if (released) return
+        released = true
+        entry.activeExecs = Math.max(0, entry.activeExecs - 1)
+        entry.lastUsedAt = now()
+      }
+      let proc: ReturnType<GondolinVmLike['exec']>
+      try {
+        proc = rawVm.exec(command, opts)
+      } catch (err) {
+        release()
+        throw err
+      }
+      const tracked = Promise.resolve(proc).finally(release)
+      return Object.assign(tracked, {
+        output: () => proc.output(),
+      })
+    },
+  }
 }
 
 /**
@@ -116,70 +130,6 @@ export async function probeGondolinStatus(
   }
 }
 
-async function createRealGondolinVm(params: GondolinVmFactoryParams): Promise<GondolinVmLike> {
-  if (process.platform !== 'darwin' && process.platform !== 'linux') {
-    throw new Error(`Gondolin micro-VMs are not supported on ${process.platform}`)
-  }
-  const canonicalWorkspace = canonicalizeLocalPath(params.workspacePath)
-  const secrets = params.secretStore ? await params.secretStore.resolveSecretsForVm() : {}
-  const rules = params.getEgressRules()
-  const allowedHosts = computeGondolinAllowedHosts(rules)
-  const scopedSecrets = scopeSecretsToAllowedEgress(secrets, rules)
-
-  const gondolin = await import('@earendil-works/gondolin')
-  const { httpHooks, env: secretPlaceholderEnv } = gondolin.createHttpHooks({
-    allowedHosts,
-    blockInternalRanges: true,
-    secrets: scopedSecrets,
-    secretPlaceholderMode: 'unique',
-    replaceSecretsInQuery: false,
-    isRequestAllowed: (req) => evaluateGondolinRequestUrl(req.url, params.getEgressRules()),
-  })
-
-  const workspaceMount = new gondolin.ShadowProvider(
-    new gondolin.RealFSProvider(canonicalWorkspace),
-    {
-      shouldShadow: (ctx) => isGondolinShadowedVfsPath(ctx.path),
-      writeMode: 'deny',
-      denySymlinkBypass: true,
-    }
-  )
-
-  const vm = await gondolin.VM.create({
-    vfs: {
-      mounts: { [GUEST_WORKSPACE]: workspaceMount },
-      hooks: {
-        before: (ctx) => {
-          if (params.isReadOnlyWorkspace() && isMutatingGondolinVfsOp(ctx.op, ctx.flags)) {
-            const err = Object.assign(new Error('Workspace is read-only during plan phase'), {
-              code: 'EROFS',
-              errno: -gondolin.ERRNO.EROFS,
-            })
-            throw err
-          }
-        },
-      },
-    },
-    httpHooks,
-    env: {
-      ...secretPlaceholderEnv,
-      TERM: 'xterm-256color',
-      HOME: '/root',
-    },
-    dns: { mode: 'synthetic' },
-    sessionLabel: `coca-conv-${params.rootConversationId}`,
-  })
-
-  const backend: 'gondolin-krun' | 'gondolin-qemu' =
-    detectPlatformVmm(process.platform, process.arch) === 'krun' ? 'gondolin-krun' : 'gondolin-qemu'
-
-  return {
-    backend,
-    exec: (command, execOpts) => vm.exec(command, execOpts),
-    close: () => vm.close(),
-  }
-}
-
 export function createGondolinVmPool(options: GondolinVmPoolOptions): GondolinVmPool {
   const entries = new Map<number, PooledVmEntry>()
   const idleTtlMs = options.idleTtlMs ?? DEFAULT_IDLE_TTL_MS
@@ -204,7 +154,7 @@ export function createGondolinVmPool(options: GondolinVmPoolOptions): GondolinVm
   const sweepTimer = setInterval(() => {
     const cutoff = now() - idleTtlMs
     for (const [rootId, entry] of [...entries.entries()]) {
-      if (entry.lastUsedAt <= cutoff && !entry.starting) {
+      if (entry.activeExecs === 0 && entry.lastUsedAt <= cutoff && !entry.starting) {
         entries.delete(rootId)
         void closeEntry(entry)
       }
@@ -233,6 +183,7 @@ export function createGondolinVmPool(options: GondolinVmPoolOptions): GondolinVm
         workspacePath: canonicalWs,
         isReadOnly: isReadOnlyWorkspace,
         lastUsedAt: now(),
+        activeExecs: 0,
         evicted: false,
       }
       entries.set(rootConversationId, entry)
@@ -243,15 +194,16 @@ export function createGondolinVmPool(options: GondolinVmPoolOptions): GondolinVm
         getEgressRules: options.getEgressRules,
         secretStore: options.secretStore,
       }).then(
-        async (vm) => {
+        async (rawVm) => {
           if (entry.evicted || closed || entries.get(rootConversationId) !== entry) {
-            await vm.close().catch(() => undefined)
+            await rawVm.close().catch(() => undefined)
             throw new Error('Gondolin VM was evicted during startup')
           }
-          entry.vm = vm
+          const wrapped = wrapPooledVm(entry, rawVm, now)
+          entry.vm = wrapped
           entry.starting = undefined
           entry.lastUsedAt = now()
-          return vm
+          return wrapped
         },
         (err) => {
           if (entries.get(rootConversationId) === entry) entries.delete(rootConversationId)

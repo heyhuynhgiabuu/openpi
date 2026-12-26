@@ -123,7 +123,12 @@ export function createMultiHarnessToolInstallers(deps: {
   envController: MultiHarnessEnvController
   getImageProcessor: () => Promise<ImageProcessor | undefined>
 }) {
-  deps.registry.install(createOrchestratorExtension())
+  deps.registry.install(
+    createOrchestratorExtension({
+      onReadOnlyPhaseChange: (id, readOnly) =>
+        deps.envController.syncOrchestratorReadOnly(id, readOnly),
+    })
+  )
   let webReloadGen = 0
   const installWebTools = async (): Promise<void> => {
     if (deps.options.tools === false) return

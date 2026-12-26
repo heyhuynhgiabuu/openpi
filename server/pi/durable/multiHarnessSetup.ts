@@ -107,6 +107,7 @@ export function createMultiHarnessEnvironment(
   const envController = createMultiHarnessEnvController({
     defaultCwd: process.cwd(),
     useLocalDaemon: options.useLocalDaemon ?? true,
+    getHarness: () => harnessRef,
     sandbox: options.sandbox,
     egressProxy: options.egressProxy,
     gondolinPool: options.gondolinPool,

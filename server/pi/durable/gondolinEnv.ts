@@ -10,6 +10,7 @@ import {
 } from '@earendil-works/pi-durable/env'
 import { canonicalizeLocalPath, checkProtectedPath } from '../../services/protectedPaths'
 import { isUnsafeWorkspaceRoot } from '../../services/macosSandbox'
+import { assertNoSymlinkComponents } from '../../services/workspacePath'
 import { execInGondolinVm } from './gondolinExec'
 import {
   GUEST_WORKSPACE,
@@ -18,6 +19,15 @@ import {
   mapGondolinGuestPathToHost,
   rejectUnsafeSymlinkPrefix,
 } from './gondolinPolicy'
+import {
+  safeFileInfo,
+  safeOpenBinaryReader,
+  safeOpenTextLineReader,
+  safeReadBinaryFile,
+  safeReadTextFile,
+  safeReadTextLines,
+} from './gondolinSafeFs'
+import { safeRemove, safeRenameFile, safeTruncateFile, safeWriteFile } from './gondolinSafeWrite'
 
 export interface GondolinExecOutputChunk {
   readonly stream: 'stdout' | 'stderr'
@@ -157,35 +167,37 @@ export function createGondolinExecutionEnv(
     },
     readTextFile: async (p, ctx) => {
       const r = jailRead(p)
-      return r.ok ? inner.readTextFile(r.value.hostPath, ctx) : r
+      return r.ok ? safeReadTextFile(canonicalWorkspace, r.value.hostPath, p, ctx) : r
     },
     openTextLineReader: async (p, ctx) => {
       const r = jailRead(p)
-      return r.ok ? inner.openTextLineReader(r.value.hostPath, ctx) : r
+      return r.ok ? safeOpenTextLineReader(canonicalWorkspace, r.value.hostPath, p, ctx) : r
     },
     readTextLines: async (p, opts, ctx) => {
       const r = jailRead(p)
-      return r.ok ? inner.readTextLines(r.value.hostPath, opts, ctx) : r
+      return r.ok ? safeReadTextLines(canonicalWorkspace, r.value.hostPath, p, opts, ctx) : r
     },
     readBinaryFile: async (p, ctx) => {
       const r = jailRead(p)
-      return r.ok ? inner.readBinaryFile(r.value.hostPath, ctx) : r
+      return r.ok ? safeReadBinaryFile(canonicalWorkspace, r.value.hostPath, p, ctx) : r
     },
     openBinaryReader: async (p, opts, ctx) => {
       const r = jailRead(p)
-      return r.ok ? inner.openBinaryReader(r.value.hostPath, opts, ctx) : r
+      return r.ok
+        ? safeOpenBinaryReader(inner, canonicalWorkspace, r.value.hostPath, p, opts, ctx)
+        : r
     },
     writeFile: async (p, content, ctx) => {
       const r = jailWrite(p)
-      return r.ok ? inner.writeFile(r.value.hostPath, content, ctx) : r
+      return r.ok ? safeWriteFile(canonicalWorkspace, r.value.hostPath, p, content, false, ctx) : r
     },
     appendFile: async (p, content, ctx) => {
       const r = jailWrite(p)
-      return r.ok ? inner.appendFile(r.value.hostPath, content, ctx) : r
+      return r.ok ? safeWriteFile(canonicalWorkspace, r.value.hostPath, p, content, true, ctx) : r
     },
     truncateFile: async (p, size, ctx) => {
       const r = jailWrite(p)
-      return r.ok ? inner.truncateFile(r.value.hostPath, size, ctx) : r
+      return r.ok ? safeTruncateFile(canonicalWorkspace, r.value.hostPath, p, size, ctx) : r
     },
     flushFile: async (p, ctx) => {
       const r = jailWrite(p)
@@ -199,11 +211,20 @@ export function createGondolinExecutionEnv(
       const rSrc = jailWrite(src)
       if (!rSrc.ok) return rSrc
       const rDst = jailWrite(dst)
-      return rDst.ok ? inner.renameFile(rSrc.value.hostPath, rDst.value.hostPath, ctx) : rDst
+      return rDst.ok
+        ? safeRenameFile(
+            inner,
+            canonicalWorkspace,
+            rSrc.value.hostPath,
+            rDst.value.hostPath,
+            src,
+            ctx
+          )
+        : rDst
     },
-    fileInfo: async (p, ctx) => {
+    fileInfo: async (p) => {
       const r = jailRead(p)
-      return r.ok ? inner.fileInfo(r.value.hostPath, ctx) : r
+      return r.ok ? safeFileInfo(canonicalWorkspace, r.value.hostPath, p) : r
     },
     listDir: async (p, ctx) => {
       const r = jailRead(p)
@@ -236,11 +257,23 @@ export function createGondolinExecutionEnv(
     },
     createDir: async (p, opts, ctx) => {
       const r = jailWrite(p)
-      return r.ok ? inner.createDir(r.value.hostPath, opts, ctx) : r
+      if (!r.ok) return r
+      try {
+        assertNoSymlinkComponents(canonicalWorkspace, r.value.hostPath, 'write')
+      } catch (error) {
+        return err(
+          new FileError(
+            'permission_denied',
+            error instanceof Error ? error.message : String(error),
+            p
+          )
+        )
+      }
+      return inner.createDir(r.value.hostPath, opts, ctx)
     },
     remove: async (p, opts, ctx) => {
       const r = jailWrite(p)
-      return r.ok ? inner.remove(r.value.hostPath, opts, ctx) : r
+      return r.ok ? safeRemove(inner, canonicalWorkspace, r.value.hostPath, p, opts, ctx) : r
     },
     createTempDir: async () =>
       err(

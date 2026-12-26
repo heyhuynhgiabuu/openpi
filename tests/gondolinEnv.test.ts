@@ -134,6 +134,44 @@ describe('createGondolinExecutionEnv', () => {
       expect(writeRes.ok, `write ${p}`).toBe(false)
       if (!writeRes.ok) expect(writeRes.error.code, `write ${p}`).toBe('permission_denied')
     }
+
+    // Recursive remove rejects workspace root and any directory containing .git or .env* secrets.
+    const rmRoot = await env.remove('/workspace', { recursive: true }, BACKGROUND_CONTEXT)
+    expect(rmRoot.ok).toBe(false)
+    if (!rmRoot.ok) expect(rmRoot.error.code).toBe('permission_denied')
+    expect(fs.existsSync(path.join(workspace, '.git'))).toBe(true)
+    expect(fs.existsSync(path.join(workspace, '.env.local'))).toBe(true)
+
+    const subWithSecret = path.join(workspace, 'sub-secret')
+    fs.mkdirSync(subWithSecret, { recursive: true })
+    fs.writeFileSync(path.join(subWithSecret, '.env'), 'K=V\n', 'utf8')
+    const rmSub = await env.remove('/workspace/sub-secret', { recursive: true }, BACKGROUND_CONTEXT)
+    expect(rmSub.ok).toBe(false)
+    if (!rmSub.ok) expect(rmSub.error.code).toBe('permission_denied')
+    expect(fs.existsSync(path.join(subWithSecret, '.env'))).toBe(true)
+
+    // Clean directory without shadowed descendants can still be recursively removed.
+    const cleanDir = path.join(workspace, 'clean-dir')
+    fs.mkdirSync(cleanDir, { recursive: true })
+    fs.writeFileSync(path.join(cleanDir, 'a.txt'), 'ok', 'utf8')
+    const rmClean = await env.remove(
+      '/workspace/clean-dir',
+      { recursive: true },
+      BACKGROUND_CONTEXT
+    )
+    expect(rmClean.ok).toBe(true)
+    expect(fs.existsSync(cleanDir)).toBe(false)
+
+    // Symlink-safe binary/info reads reject symlinks and succeed on regular files.
+    const binOk = await env.readBinaryFile('/workspace/src/hello.ts', BACKGROUND_CONTEXT)
+    expect(binOk.ok).toBe(true)
+    const readerOk = await env.openBinaryReader('/workspace/src/hello.ts', {}, BACKGROUND_CONTEXT)
+    expect(readerOk.ok).toBe(true)
+    if (readerOk.ok) await readerOk.value.close(BACKGROUND_CONTEXT)
+    const infoOk = await env.fileInfo('/workspace/src/hello.ts', BACKGROUND_CONTEXT)
+    expect(infoOk.ok && infoOk.value.kind).toBe('file')
+    const infoLink = await env.fileInfo('/workspace/escape-link.txt', BACKGROUND_CONTEXT)
+    expect(infoLink.ok).toBe(false)
   })
 
   it('execs inside Gondolin VM with /workspace cwd, strips host env, streams output, handles abort, and fails closed on VM error', async () => {
