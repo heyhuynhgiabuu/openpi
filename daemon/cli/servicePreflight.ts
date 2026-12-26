@@ -75,6 +75,22 @@ export function runServicePreflight(opts: {
           requireParentDirExists: false,
         })
       }
+      if (parsedConfig.previewPort !== undefined && parsedConfig.previewPort > 0) {
+        if (primaryBind.kind === 'tcp' && parsedConfig.previewPort === primaryBind.port) {
+          errors.push(
+            `Invalid daemon.json: previewPort (${parsedConfig.previewPort}) must not collide with primary port (${primaryBind.port})`
+          )
+        }
+        if (
+          parsedConfig.localPort !== undefined &&
+          parsedConfig.localPort > 0 &&
+          parsedConfig.previewPort === parsedConfig.localPort
+        ) {
+          errors.push(
+            `Invalid daemon.json: previewPort (${parsedConfig.previewPort}) must not collide with localPort (${parsedConfig.localPort})`
+          )
+        }
+      }
     } catch (err) {
       errors.push(`Invalid daemon.json: ${err instanceof Error ? err.message : String(err)}`)
     }

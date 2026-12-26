@@ -64,3 +64,34 @@ coca pair --qr --url https://coca.example.com
 ## 5. Session expiry behavior
 
 When the Cloudflare Access `CF_Authorization` cookie expires in the browser, Coca returns `403 cf_access_invalid` (or Cloudflare redirects with `302`). Coca displays a clickable **Reload to sign in** banner without wiping your paired `deviceToken` from `localStorage`.
+
+## 6. Separate-Origin Live Dev Preview
+
+Never proxy local dev servers under your Coca origin (`https://coca.example.com/api/...`). Instead, enable Coca's dedicated loopback preview proxy on a separate port (`previewPort`) and route per-app single-level hostnames (`p-<slug>.example.com`) to it:
+
+1. **Cloudflare Tunnel ingress order** (first-match-wins — note `cloudflared` rejects prefix globs like `p-*.example.com`, so place explicit apps **above** the wildcard `*.example.com` rule, or add explicit per-slug hostnames):
+
+```yaml
+ingress:
+  - hostname: coca.example.com
+    service: http://127.0.0.1:8788
+  - hostname: "*.example.com"
+    service: http://127.0.0.1:8790
+  - service: http_status:404
+```
+
+   Single-level hostnames (`p-<slug>.example.com`) are covered by Cloudflare's free Universal SSL wildcard (`*.example.com`), whereas two-level hostnames (`*.preview.example.com`) require Advanced Certificate Manager (ACM). Coca's preview proxy fail-closes with `404` for any host that does not match a registered `p-<slug>.<previewBaseDomain>`.
+
+2. **Dedicated Cloudflare Access application:** Create a separate Self-hosted Application for your preview hostnames with a **distinct `AUD` tag** (`previewCfAccessAud`, never reusing `cfAccessAud`) and keep its cookie host-only (never `Domain=.example.com`).
+
+3. **Configure `daemon.json` (`0600`):**
+
+```json
+{
+  "previewPort": 8790,
+  "previewBaseDomain": "example.com",
+  "previewCfAccessAud": "<dedicated-preview-application-aud-tag>"
+}
+```
+
+4. **Security boundary note:** Coca strips `Cookie`, `Authorization`, and `Cf-Access-*` upstream, strips `Domain=` attributes from downstream `Set-Cookie` headers, drops `Strict-Transport-Security`/`Alt-Svc`, blocks all active Coca daemon ports + privileged ports `< 1024`, and opens previews top-level (`target="_blank" rel="noopener noreferrer"`). Because `p-<slug>.example.com` and `coca.example.com` still share the registrable site `example.com`, HTTP header stripping cannot prevent malicious client-side JavaScript on a preview page from setting a same-site `document.cookie` with `Domain=.example.com`; for full cross-site isolation of untrusted dev apps, serve previews on a separate registrable domain.

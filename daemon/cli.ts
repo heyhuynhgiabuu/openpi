@@ -121,6 +121,16 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     ? args.controlEnabled
     : (cfg?.controlEnabled ?? false)
   const cfAccess = resolveCfAccessPair(cfg?.cfAccessTeam, cfg?.cfAccessAud)
+  const preview =
+    cfg?.previewPort !== undefined && cfg.previewBaseDomain
+      ? {
+          port: cfg.previewPort,
+          baseDomain: cfg.previewBaseDomain,
+          cfAccess: cfg.previewCfAccessAud
+            ? resolveCfAccessPair(cfg.cfAccessTeam, cfg.previewCfAccessAud)
+            : undefined,
+        }
+      : undefined
 
   const useRendererUi = !noShell && ui === 'renderer'
   const uiMode: 'renderer' | 'none' = useRendererUi ? 'renderer' : 'none'
@@ -171,6 +181,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
       socketPath,
       localPort,
       localSocketPath,
+      preview,
       localAttachToken,
       webUiDir,
       uiMode,
@@ -207,6 +218,7 @@ export async function runDaemonEntry(rawArgv: readonly string[] = []): Promise<v
     listeningEvent.localEndpoint = `http://127.0.0.1:${daemon.localPort}`
   }
   if (daemon.localSocketPath) listeningEvent.localSocketPath = daemon.localSocketPath
+  if (daemon.previewPort !== undefined) listeningEvent.previewPort = daemon.previewPort
   if (daemon.controlSocketPath) listeningEvent.controlSocketPath = daemon.controlSocketPath
   console.log(JSON.stringify(listeningEvent))
 

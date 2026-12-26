@@ -13,6 +13,7 @@ import { applyRuntimeCapabilityPatch, setRuntimeCapabilities } from './runtimeCa
 import type { SseStatus } from './sseStream'
 import { attachReviewSeenBackend } from '../reviewSeenState'
 import { createWebArtifactMethods } from './webCocaArtifacts'
+import { createWebDevPreviewMethods } from './webOpenPiDevPreview'
 import { createWebDeviceMethods } from './webOpenPiDevices'
 import { createWebExportMethods } from './webOpenPiExport'
 import { createWebFileMethods } from './webOpenPiFiles'
@@ -89,6 +90,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const attachmentMethods = createWebAttachmentMethods(state)
   const searchMethods = createWebSearchMethods(state)
   const previewMethods = createWebPreviewMethods(state)
+  const devPreviewMethods = createWebDevPreviewMethods(options.client)
   const artifactMethods = createWebArtifactMethods(state)
   const remoteTargetMethods = createWebRemoteTargetMethods(state)
   const ptyClient = createWebPtyClient(options.client)
@@ -118,6 +120,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...attachmentMethods,
     ...searchMethods,
     ...previewMethods,
+    ...devPreviewMethods,
     ...artifactMethods,
     ...remoteTargetMethods,
     pty: {

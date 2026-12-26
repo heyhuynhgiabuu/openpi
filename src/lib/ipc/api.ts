@@ -1,4 +1,5 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
+import type { OpenPiDevPreviewAPI } from './devPreview'
 import type { PolicyPreferenceKey, PolicyPreferences } from '../policyPreferences'
 import type { ConversationAttachment } from './attachments'
 import type { SessionSearchHit } from './sessionSearch'
@@ -270,11 +271,9 @@ export interface OpenPiAPI
     OpenPiPermissionsAPI,
     OpenPiResourcesAPI,
     OpenPiEventsAPI {
-  getMcpStdioConfirmInfo?(input: { name: string }): Promise<{
+  getMcpStdioConfirmInfo?(input: {
     name: string
-    command: string
-    cwd?: string
-  } | null>
+  }): Promise<{ name: string; command: string; cwd?: string } | null>
   completeMcpSignIn?(payload: McpCompleteSignInRequest): Promise<McpMutationResult>
   onMcpOAuthEvent?(cb: (event: McpOAuthEvent) => void): () => void
   listConversationAttachments?(conversationId: number): Promise<ConversationAttachment[]>
@@ -290,4 +289,5 @@ export interface OpenPiAPI
   setSandboxedArtifactState?(id: string, state: unknown): Promise<SandboxedArtifactDetail>
   deleteSandboxedArtifact?(id: string): Promise<boolean>
   reviewSeen?: ReviewSeenAPI
+  devPreview?: OpenPiDevPreviewAPI
 }

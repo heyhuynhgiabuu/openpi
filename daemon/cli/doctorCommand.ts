@@ -20,6 +20,7 @@ import {
   checkAllowedOrigins,
   checkCfAccessConfig,
   checkCloudflared,
+  checkDevPreviewConfig,
   checkLegacyDataDirs,
   checkLegacyService,
 } from './doctorChecks'
@@ -279,21 +280,21 @@ export async function runDoctorCommand(
     })
   }
   const homeDir = opts.homeDir ?? (env.HOME || env.USERPROFILE || os.homedir())
-  const legacySvc = checkLegacyService(platform, homeDir)
-  if (legacySvc) checks.push(legacySvc)
-  const legacyDirs = checkLegacyDataDirs(paths.dataDir, { env, platform, homeDir })
-  if (legacyDirs) checks.push(legacyDirs)
-  checks.push(checkCloudflared(env, platform))
-  checks.push(checkAllowedOrigins(parsedConfig))
-  checks.push(checkCfAccessConfig(parsedConfig))
-
-  const failed = checks.some((c) => c.status === 'fail')
-  if (json) {
-    writeOut(JSON.stringify({ ok: !failed, checks }))
-  } else {
-    for (const c of checks) {
-      writeOut(`[${c.status.toUpperCase()}] ${c.name.padEnd(14)} ${c.detail}`)
-    }
+  for (const extra of [
+    checkLegacyService(platform, homeDir),
+    checkLegacyDataDirs(paths.dataDir, { env, platform, homeDir }),
+  ]) {
+    if (extra) checks.push(extra)
   }
+  checks.push(
+    checkCloudflared(env, platform),
+    checkAllowedOrigins(parsedConfig),
+    checkCfAccessConfig(parsedConfig),
+    checkDevPreviewConfig(parsedConfig)
+  )
+  const failed = checks.some((c) => c.status === 'fail')
+  if (json) writeOut(JSON.stringify({ ok: !failed, checks }))
+  else
+    for (const c of checks) writeOut(`[${c.status.toUpperCase()}] ${c.name.padEnd(14)} ${c.detail}`)
   return failed ? 1 : 0
 }
