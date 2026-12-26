@@ -1,5 +1,10 @@
 import type { Context } from '@earendil-works/chord/context'
+import type { Models } from '@earendil-works/pi-ai'
 import type { Harness } from '@earendil-works/pi-durable'
+import type { ConversationViewPatch } from '../../../src/lib/ipc'
+import { attachDurableEvents, type EventSink } from './events'
+import * as viewOps from './multiHarnessView'
+import type { ConversationViewMeta } from './viewProjector'
 import { readAll } from './branches'
 import { conversationIdOf } from './ids'
 import { hydrateBranchConversations, type TrackedConversation } from './multiHarnessOps'
@@ -103,4 +108,55 @@ export function createReadAndExportActions(
     loadOlderEntries: (id: number, beforeEntryId: number, limit?: number) =>
       loadOlderConversationEntries(requireTracked(id).conversation, beforeEntryId, ctx, limit),
   }
+}
+
+export async function subscribeTrackedEvents(
+  entry: TrackedConversation,
+  onEvent: EventSink,
+  trackStop: (fn: () => Promise<void>) => () => Promise<void>,
+  ctx: Context
+): Promise<() => Promise<void>> {
+  let seenAbort = entry.abortGeneration
+  const handle = await attachDurableEvents(entry.conversation, ctx, onEvent, {
+    queuedText: entry.queued.textFor,
+    consumeAborted: () =>
+      entry.abortGeneration === seenAbort ? false : ((seenAbort = entry.abortGeneration), true),
+  })
+  return trackStop(() => handle.stop())
+}
+
+export async function subscribeTrackedView(deps: {
+  harness: Harness
+  entry: TrackedConversation
+  conversationId: number
+  getMeta: () => ConversationViewMeta
+  listener: (patch: ConversationViewPatch) => void
+  onWarn: (error: unknown) => void
+  orchRefreshers: Map<number, Set<() => void>>
+  trackStop: (fn: () => Promise<void>) => () => Promise<void>
+  ctx: Context
+  flushMs?: number
+  models: Models
+}): Promise<() => Promise<void>> {
+  const { entry, conversationId, orchRefreshers, trackStop } = deps
+  const sub = await viewOps.attachLiveViewSubscription({
+    harness: deps.harness,
+    conversation: entry.conversation,
+    getMeta: deps.getMeta,
+    queuedTextFor: entry.queued.textFor,
+    queuedDraftFor: entry.queued.draftFor,
+    listener: deps.listener,
+    onWarn: deps.onWarn,
+    ctx: deps.ctx,
+    flushMs: deps.flushMs,
+    models: deps.models,
+  })
+  const set = orchRefreshers.get(conversationId) ?? new Set<() => void>()
+  set.add(sub.refreshOrchestrator)
+  orchRefreshers.set(conversationId, set)
+  return trackStop(async () => {
+    set.delete(sub.refreshOrchestrator)
+    if (set.size === 0) orchRefreshers.delete(conversationId)
+    await sub.unsubscribe()
+  })
 }

@@ -36,7 +36,7 @@ export function installPolicyAndReviewExtensions(params: {
     conversationId: number,
     read: DocumentReader,
     hookCtx: Context
-  ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
+  ) => Promise<{ workspacePath: string | null; isRemote: boolean; isGondolin?: boolean }>
   canonicalizeRemotePath: (
     conversationId: number,
     remotePath: string,
@@ -146,8 +146,10 @@ export function createMultiHarnessToolInstallers(deps: {
       deps.registry.install(createAskQuestionExtension(deps.hookBridge))
       deps.registry.install(
         createOpenPiCodingTools({
-          isRemoteConversation: async (id, read, hookCtx) =>
-            (await deps.envController.ensureState(id, read, hookCtx)).kind === 'remote',
+          isRemoteConversation: async (id, read, hookCtx) => {
+            const state = await deps.envController.ensureState(id, read, hookCtx)
+            return state.kind === 'remote' || state.kind === 'gondolin'
+          },
           images: processor,
         })
       )
@@ -183,19 +185,21 @@ export function installSubagentsExtensionIfEnabled(params: {
   localWorkspaceOf: (cwd?: string | null) => string
   isTrusted: (cwd?: string) => boolean
   discoverPresets: (cwd?: string, sub?: SubagentResolveContext) => Promise<SubagentPreset[]>
-  foreignExtensionsFor: (cwd: string) => string[]
+  foreignExtensionsFor: (cwd: string, isGondolin?: boolean) => string[]
 }): void {
   const { registry, options, isRemoteSub, localWorkspaceOf, isTrusted, discoverPresets } = params
   if (options.tools === false || options.subagents === false) return
   registry.install(
     createSubagentsExtension(
       discoverPresets,
-      async (cwd, sub) =>
-        resolveRegistryExtensions(registry, [
-          ...params.foreignExtensionsFor((await isRemoteSub(cwd, sub)) ? '' : (cwd ?? '')),
+      async (cwd, sub) => {
+        const isolated = await isRemoteSub(cwd, sub)
+        return resolveRegistryExtensions(registry, [
+          ...params.foreignExtensionsFor(isolated ? '' : (cwd ?? ''), isolated),
           ...(options.artifactStore ? [COCA_ARTIFACT_EXTENSION] : []),
           ...(options.sessionSearch ? [COCA_SEARCH_EXTENSION] : []),
-        ]),
+        ])
+      },
       async (cwd, sub) => {
         if (!options.userAgentDir) return {}
         const remote = await isRemoteSub(cwd, sub)

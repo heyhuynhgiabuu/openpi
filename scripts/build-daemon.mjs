@@ -68,6 +68,8 @@ await build({
     '@earendil-works/pi-env/*',
     '@earendil-works/pi-images',
     '@earendil-works/pi-images/*',
+    '@earendil-works/gondolin',
+    '@earendil-works/gondolin/*',
     'quickjs-wasi',
     'quickjs-wasi/*',
   ],

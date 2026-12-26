@@ -235,6 +235,13 @@ export async function runMigrations(db: SqliteDatabase): Promise<void> {
       cwd text,
       created_at text not null
     );
+
+    create table if not exists gondolin_secrets (
+      name text primary key,
+      hosts_json text not null,
+      encrypted_value blob not null,
+      updated_at integer not null
+    );
   `)
   await runSearchMigrations(db)
   await runArtifactMigrations(db)

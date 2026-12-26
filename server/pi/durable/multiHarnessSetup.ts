@@ -5,7 +5,11 @@ import type { CustomizationDiagnostic } from '../../../src/lib/ipc'
 import { isRemoteWorkspaceKey } from '../../../src/lib/workspaceLocation'
 import type { ImageProcessor } from '@earendil-works/pi-durable/tools'
 import type { BashRunner } from './bash'
-import { getOrCreateBashRunner } from './bashRunnerFactory'
+import {
+  cancelAllBashRunners,
+  evictRemoteBashRunners,
+  getOrCreateBashRunner,
+} from './bashRunnerFactory'
 import { installDurableCodemode } from './codemodeWiring'
 import { disabledBuiltinExtensionsFor } from './toolSearch'
 import {
@@ -53,7 +57,7 @@ export interface MultiHarnessEnvironment {
   closeMcp(): Promise<void>
   reloadMcp(options?: { forceWorkspaces?: boolean }): Promise<void>
   syncWorkspaceTrust(workspacePath: string): Promise<void>
-  foreignMcpExtensionsFor(workspacePath: string): string[]
+  foreignMcpExtensionsFor(workspacePath: string, isGondolin?: boolean): string[]
   searchWorkspaceFiles(cwd: string, q: string, n?: number): Promise<PiEnvFileResult[] | null>
   closeFileSearches(): Promise<void>
   getImageProcessor(): Promise<ImageProcessor | undefined>
@@ -82,10 +86,8 @@ export function createMultiHarnessEnvironment(
     warnUntrustedProjectConfig(ws, trusted, warnedUntrustedWorkspaces, diagnostics)
   const resolveOwnerRootId = createOwnerRootResolver(options.storage)
   const isTrusted = (cwd?: string): boolean =>
-    cwd && !isRemoteWorkspaceKey(cwd) ? (options.isWorkspaceTrusted?.(cwd) ?? false) : false
-  const pushWarn = (message: string): void => {
-    diagnostics.push({ type: 'warning', message })
-  }
+    Boolean(cwd && !isRemoteWorkspaceKey(cwd) && options.isWorkspaceTrusted?.(cwd))
+  const pushWarn = (message: string): void => void diagnostics.push({ type: 'warning', message })
   const permissions = createHarnessPermissionController({
     getHarness: () => harnessRef,
     permissionStore: options.permissionStore,
@@ -107,6 +109,7 @@ export function createMultiHarnessEnvironment(
     useLocalDaemon: options.useLocalDaemon ?? true,
     sandbox: options.sandbox,
     egressProxy: options.egressProxy,
+    gondolinPool: options.gondolinPool,
     isStrictHomeReadsEnabled: options.isStrictHomeReadsEnabled,
     resolveConversationReadOnlyDirs: options.resolveConversationReadOnlyDirs,
     resolveSshTarget: options.resolveSshTarget,
@@ -117,26 +120,26 @@ export function createMultiHarnessEnvironment(
     onWarning: pushWarn,
   })
 
-  async function resolveCustomizations(
+  const resolveCustomizations = async (
     cwd?: string,
     meta?: { conversationId: number; read: pi.DocumentReader; context: Context }
-  ): Promise<DurableCustomizations> {
-    let remote = Boolean(cwd && isRemoteWorkspaceKey(cwd))
-    if (!remote && meta) {
-      const state = await envController.ensureState(meta.conversationId, meta.read, meta.context)
-      remote = state.kind === 'remote'
-    }
-    const trusted = remote ? false : isTrusted(cwd)
-    const effectiveWorkspace = remote ? null : (cwd ?? null)
-    const key = `${effectiveWorkspace ?? ''}\u0000${trusted ? '1' : '0'}\u0000${remote ? '1' : '0'}`
+  ): Promise<DurableCustomizations> => {
+    const isolated =
+      Boolean(cwd && isRemoteWorkspaceKey(cwd)) ||
+      (meta !== undefined &&
+        (await envController.ensureState(meta.conversationId, meta.read, meta.context)).kind !==
+          'local')
+    const trusted = !isolated && isTrusted(cwd)
+    const workspacePath = isolated ? null : (cwd ?? null)
+    const key = `${workspacePath ?? ''}\u0000${trusted ? '1' : '0'}\u0000${isolated ? '1' : '0'}`
     const cached = customizationsCache.get(key)
     if (cached) return cached
     const found = await discoverCustomizations({
       userAgentDir: options.userAgentDir ?? '',
-      workspacePath: effectiveWorkspace,
+      workspacePath,
       projectTrusted: trusted,
     })
-    const result = remote ? { ...found, isRemote: true } : found
+    const result = isolated ? { ...found, isRemote: true } : found
     customizationsCache.set(key, result)
     return result
   }
@@ -145,28 +148,25 @@ export function createMultiHarnessEnvironment(
     conversationId: number,
     read: pi.DocumentReader,
     hookCtx: Context
-  ): Promise<{ workspacePath: string | null; isRemote: boolean }> => {
+  ): Promise<{ workspacePath: string | null; isRemote: boolean; isGondolin?: boolean }> => {
     const state = await envController.ensureState(conversationId, read, hookCtx)
     if (state.kind === 'remote') return { workspacePath: state.remoteCwd, isRemote: true }
+    const isGondolin = state.kind === 'gondolin'
     const ws = workspaceOf(conversationId)
-    if (ws) return { workspacePath: effectiveAgentCwd(ws), isRemote: false }
-    // Fallback to persisted AgentDoc.cwd so restarted unopened conversations/subagents
-    // can never bypass workspace scope checks with workspacePath: null.
+    if (ws) return { workspacePath: effectiveAgentCwd(ws), isRemote: false, isGondolin }
     const agent = await read.snapshot(AgentDoc, conversationIdOf(conversationId), hookCtx)
-    return { workspacePath: agent?.cwd ?? null, isRemote: false }
+    return { workspacePath: agent?.cwd ?? null, isRemote: false, isGondolin }
   }
 
   const isRemoteSub = async (cwd?: string, sub?: SubagentResolveContext): Promise<boolean> =>
     isRemoteWorkspaceKey(cwd ?? '') ||
-    Boolean(
-      sub &&
-      (await envController.ensureState(sub.conversationId, sub.read, sub.context)).kind === 'remote'
-    )
+    (sub !== undefined &&
+      (await envController.ensureState(sub.conversationId, sub.read, sub.context)).kind !== 'local')
   const discoverPresets = async (cwd?: string, sub?: SubagentResolveContext) => {
-    const remote = await isRemoteSub(cwd, sub)
-    const ws = remote ? '' : localWorkspaceOf(cwd)
-    const trusted = !remote && isTrusted(ws)
-    if (!remote) warnUntrusted(ws, trusted)
+    const isolated = await isRemoteSub(cwd, sub)
+    const ws = isolated ? '' : localWorkspaceOf(cwd)
+    const trusted = !isolated && isTrusted(ws)
+    if (!isolated) warnUntrusted(ws, trusted)
     return discoverSubagentPresets({
       userAgentDir: options.userAgentDir,
       workspacePath: ws || null,
@@ -206,14 +206,24 @@ export function createMultiHarnessEnvironment(
     diagnostics,
     mcpOAuth: options.mcpOAuth,
   })
-  const foreignMcpExtensionsFor = (ws: string): string[] => [
-    ...mcpController.foreignExtensionsFor(ws),
-    ...disabledBuiltinExtensionsFor(registry, codemodeExtName, {
-      userAgentDir: options.userAgentDir,
-      workspacePath: localWorkspaceOf(ws),
-      projectTrusted: isTrusted(localWorkspaceOf(ws)),
-    }),
-  ]
+  const foreignMcpExtensionsFor = (ws: string, isGondolin = false): string[] => {
+    const base = isGondolin
+      ? registry
+          .snapshot()
+          .installed()
+          .map((e) => e.name)
+          .filter((n) => n.startsWith('coca.mcp'))
+      : mcpController.foreignExtensionsFor(ws)
+    const localWs = isGondolin ? '' : localWorkspaceOf(ws)
+    return [
+      ...base,
+      ...disabledBuiltinExtensionsFor(registry, codemodeExtName, {
+        userAgentDir: options.userAgentDir,
+        workspacePath: localWs,
+        projectTrusted: !isGondolin && isTrusted(localWs),
+      }),
+    ]
+  }
   installSubagentsExtensionIfEnabled({
     registry,
     options,
@@ -246,12 +256,7 @@ export function createMultiHarnessEnvironment(
         ctx,
       }),
     evictRemoteTarget(targetId: string): void {
-      const prefix = `remote\u0000${targetId}\u0000`
-      for (const [key, runner] of bashRunners.entries()) {
-        if (!key.startsWith(prefix)) continue
-        runner.cancelAll()
-        bashRunners.delete(key)
-      }
+      evictRemoteBashRunners(bashRunners, targetId)
       envController.evictTarget(targetId)
     },
     installCodemode() {
@@ -273,7 +278,7 @@ export function createMultiHarnessEnvironment(
       customizationsCache.clear()
       await mcpController.reloadGlobal(reloadOptions)
     },
-    async syncWorkspaceTrust(ws: string) {
+    async syncWorkspaceTrust(ws) {
       customizationsCache.clear()
       await mcpController.sync(ws)
     },
@@ -287,10 +292,7 @@ export function createMultiHarnessEnvironment(
       envController,
       getImageProcessor,
     }),
-    cancelAllBash() {
-      for (const runner of bashRunners.values()) runner.cancelAll()
-      bashRunners.clear()
-    },
+    cancelAllBash: () => cancelAllBashRunners(bashRunners),
     clearCaches: () => customizationsCache.clear(),
   }
 }

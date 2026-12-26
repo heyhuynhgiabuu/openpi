@@ -9,6 +9,7 @@ import { initAgentReviewStore } from '../server/services/agentReviewPersist'
 import { onAgentReviewChanged } from '../server/services/agentReviewStore'
 import { createArtifactStore, type ArtifactStore } from '../server/services/artifactStore'
 import type { CredentialCipher } from '../server/services/credentials/credentialStore'
+import { createGondolinSecretStore } from '../server/services/gondolinSecretStore'
 import { openPermissionStore, type PermissionStore } from '../server/services/permissionStore'
 import { registerHardProtectedRoots } from '../server/services/protectedPaths'
 import { createReviewSeenStore, type ReviewSeenStore } from '../server/services/reviewSeenStore'
@@ -32,6 +33,7 @@ import type { DaemonBindSpec } from './bind'
 import { knownProtectedDataRoots } from './hostConfig'
 import { ensureLocalAttachToken } from './localAttach'
 import { createDaemonPushWiring } from './pushWiring'
+import { buildGondolinRpcMethods } from './rpc/gondolinMethods'
 import { isRegisteredDurableSession, isWorkspaceRegistered } from './rpc/registeredConversation'
 import type { RpcMethodSpec } from './rpc/types'
 import type { DaemonUiEventController } from './runtimeUiEvents'
@@ -174,11 +176,17 @@ export function createDaemonHostAndHub(params: {
     if (snapshot) hubRef?.broadcastNotificationsChanged(snapshot)
   }
   const onPermissionsChanged = (): void => hubRef?.broadcastPermissionsChanged()
+  const gondolinSecretStore = createGondolinSecretStore(params.stores.unifiedDb.db, params.cipher)
+  const gondolinMethods = buildGondolinRpcMethods({
+    secretStore: gondolinSecretStore,
+    onAudit: (line) => params.log('info', line),
+  })
   const durableMainHost = createDurableMainHost({
     unifiedDb: params.stores.unifiedDb,
     sessionIndex: params.stores.sessionIndex,
     credentialCipher: params.cipher,
     permissionStore: params.stores.permissionStore,
+    gondolinSecretStore,
     resolveConversationReadOnlyDirs: (conversationId, rootConversationId) => {
       const dir = params.stores.attachmentStore.existingConversationDir(
         rootConversationId ?? conversationId
@@ -238,7 +246,7 @@ export function createDaemonHostAndHub(params: {
     onSessionIndexChanged,
     onNotificationsChanged,
     onPermissionsChanged,
-    pushMethods: pushWiring.methods,
+    pushMethods: [...pushWiring.methods, ...gondolinMethods],
     bindProviderOAuth: (hooks) => {
       oauthHooks = hooks
     },

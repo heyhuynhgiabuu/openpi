@@ -100,7 +100,8 @@ export async function toManagedConversationState(
  */
 export function createMcpIsolationReconciler(deps: {
   registry: Registry
-  foreignMcpExtensionsFor: (cwd: string) => string[]
+  foreignMcpExtensionsFor: (cwd: string, isGondolin?: boolean) => string[]
+  isGondolinConversation?: (id: number) => boolean
   childWorkspaces?: ReadonlyMap<number, string>
   getConversation?: (id: number) => Promise<Conversation | undefined>
   ctx: Context
@@ -108,7 +109,7 @@ export function createMcpIsolationReconciler(deps: {
   const removedByConv = new Map<number, string>()
   let reconcileChain: Promise<void> = Promise.resolve()
 
-  const foreignExtensions = (cwd: string, isChild = false): Extension[] => {
+  const foreignExtensions = (cwd: string, isChild = false, isGondolin = false): Extension[] => {
     const snap = deps.registry.snapshot()
     const out: Extension[] = []
     if (isChild) {
@@ -117,7 +118,7 @@ export function createMcpIsolationReconciler(deps: {
         if (ext) out.push(ext)
       }
     }
-    for (const name of deps.foreignMcpExtensionsFor(cwd)) {
+    for (const name of deps.foreignMcpExtensionsFor(cwd, isGondolin)) {
       const ext = snap.extension(name)
       if (ext && !out.some((e) => e.name === ext.name)) out.push(ext)
     }
@@ -132,7 +133,8 @@ export function createMcpIsolationReconciler(deps: {
 
   const applyOne = async (conv: Conversation, cwd: string, isChild: boolean): Promise<void> => {
     const id = Number(conv.id)
-    const removed = foreignExtensions(cwd, isChild)
+    const isGondolin = deps.isGondolinConversation?.(id) === true
+    const removed = foreignExtensions(cwd, isChild, isGondolin)
     const key = keyFor(removed)
     if ((removedByConv.get(id) ?? '') === key) return
     removedByConv.set(id, key)

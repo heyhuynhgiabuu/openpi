@@ -18,6 +18,7 @@ import {
 } from '@earendil-works/pi-env'
 import type { EgressProxyHandle } from '../../services/egressProxy'
 import { createDurableExecutionEnv, type DurableExecutionEnvHandle } from './executionEnv'
+import type { GondolinVmPool } from './gondolinPool'
 
 export {
   acceptHostKey,
@@ -34,6 +35,7 @@ export {
 export type WorkspaceEnvState =
   | { kind: 'local' }
   | { kind: 'remote'; targetId: string; remoteCwd: string; workspaceKey: string }
+  | { kind: 'gondolin' }
 
 export type WorkspaceEnvDocState = {
   env: WorkspaceEnvState
@@ -71,6 +73,8 @@ export interface MultiExecutionEnvOptions {
   sandbox?: 'auto' | 'off'
   /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
   egressProxy?: EgressProxyHandle
+  /** Optional Phase 3b Gondolin micro-VM pool for opt-in `gondolin` conversations. */
+  gondolinPool?: GondolinVmPool
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
   resolveRemoteBinary?: (
     remote: Pick<RemotePlatform, 'platform' | 'arch'>,

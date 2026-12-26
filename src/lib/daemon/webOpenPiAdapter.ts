@@ -18,6 +18,7 @@ import { createWebDeviceMethods } from './webOpenPiDevices'
 import { createWebExportMethods } from './webOpenPiExport'
 import { createWebFileMethods } from './webOpenPiFiles'
 import { createWebGitMethods } from './webOpenPiGit'
+import { createWebGondolinMethods } from './webOpenPiGondolin'
 import { createWebParityMethods } from './webOpenPiParity'
 import { createWebAttachmentMethods } from './webCocaAttachments'
 import { createWebSearchMethods } from './webCocaSearch'
@@ -91,6 +92,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
   const searchMethods = createWebSearchMethods(state)
   const previewMethods = createWebPreviewMethods(state)
   const devPreviewMethods = createWebDevPreviewMethods(options.client)
+  const gondolinMethods = createWebGondolinMethods(options.client)
   const artifactMethods = createWebArtifactMethods(state)
   const remoteTargetMethods = createWebRemoteTargetMethods(state)
   const ptyClient = createWebPtyClient(options.client)
@@ -121,6 +123,7 @@ export function createWebOpenPiAdapter(options: WebOpenPiAdapterOptions): WebOpe
     ...searchMethods,
     ...previewMethods,
     ...devPreviewMethods,
+    ...gondolinMethods,
     ...artifactMethods,
     ...remoteTargetMethods,
     pty: {

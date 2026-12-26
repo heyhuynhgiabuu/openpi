@@ -1,7 +1,7 @@
 import type { SessionReady } from '../../src/lib/ipc'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
-import { createMainEgressProxy } from '../services/egressProxyLifecycle'
+import { createMainGondolinHandle } from './durableGondolinWiring'
 import { buildAttachedConversationState } from './durableMainAttach'
 import type { ActiveDurableContext } from './durableMainCommands'
 import { createDurableCommandDeps } from './durableCommandDeps'
@@ -20,13 +20,8 @@ export function createDurableMainHost(
   deps: mainTypes.DurableMainHostDeps
 ): mainTypes.DurableMainHost {
   const { unifiedDb, sessionIndex, getAgentDir, emitSidecarMessage, emitLoginEvent, log } = deps
-  const egressProxy =
-    deps.egressProxy ??
-    createMainEgressProxy({
-      getPref: (key) => sessionIndex.getPref(key),
-      getPermissionStore: () => deps.permissionStore ?? null,
-      log,
-    })
+  const gondolin = createMainGondolinHandle(deps)
+  const { egressProxy } = gondolin
   let modelsRuntimePromise: Promise<OpenPiModelsRuntime> | null = null
   let harnessPromise: Promise<MultiDurableHarness> | null = null
   let migrationsPromise: Promise<void> | null = null
@@ -62,7 +57,6 @@ export function createDurableMainHost(
     getHarness: () => getHarness(),
     permissionStore: deps.permissionStore,
   })
-
   const getModelsRuntime = () => (
     assertOpen(),
     (modelsRuntimePromise ??= ensureAuthSynced()
@@ -83,6 +77,7 @@ export function createDurableMainHost(
         lifecycle.openMainMultiHarness({
           ...deps,
           egressProxy,
+          gondolinPool: gondolin.pool,
           runtime,
           uiGate,
           isGateConversationAllowed: activityHost.isGateConversationAllowed,
@@ -227,12 +222,12 @@ export function createDurableMainHost(
     requestCommand: commandQueue.requestCommand,
     resolveExtensionUi: uiGate.resolve,
     resolveExtensionUiAsync: uiGate.resolveAsync,
-    activitySnapshot: () => {
+    activitySnapshot: () => (
       void getHarness()
         .then(syncActivitySubscriptions)
-        .catch(() => undefined)
-      return activityHost.snapshot()
-    },
+        .catch(() => undefined),
+      activityHost.snapshot()
+    ),
     markAllActivityViewed: activityHost.markAllViewed,
     removeActivity: activityHost.remove,
     restoreActivity: activityHost.restore,
@@ -252,7 +247,10 @@ export function createDurableMainHost(
         activity.setActive(null)
       }
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
-      await harness?.abort(conversationId, { background: true }).catch(() => undefined)
+      await Promise.allSettled([
+        harness?.abort(conversationId, { background: true }),
+        gondolin.evictConversation(conversationId),
+      ])
       if (wasActive) deps.onActiveConversationChanged?.()
     },
     exportConversation: (id, dst) =>
@@ -279,6 +277,9 @@ export function createDurableMainHost(
       (await getHarness().catch(() => null))?.searchWorkspaceFiles(cwd, q, n) ?? null,
     getActiveConversationPermission: pendingPermissions.getActive,
     setActiveConversationPermissionMode: pendingPermissions.setActiveMode,
+    getConversationSandboxStatus: async (id) =>
+      gondolin.getConversationSandboxStatus(await getHarness().catch(() => null), id),
+    evictGondolinConversation: (id) => gondolin.evictConversation(id),
     async close(): Promise<void> {
       closed = true
       attachGeneration += 1
@@ -286,14 +287,12 @@ export function createDurableMainHost(
       providers.cancelAllLogins()
       uiGate.cancelAll()
       await commandQueue.drain(1500)
-      await closeViews()
-      await stopEvents()
+      await Promise.all([closeViews(), stopEvents(), activityHost.close()])
       active = null
-      await activityHost.close()
       await Promise.allSettled([migrationsPromise, modelsRuntimePromise, authHosts.close()])
       const harness = harnessPromise ? await harnessPromise.catch(() => null) : null
       harnessPromise = null
-      await Promise.allSettled([harness?.close(), egressProxy.stop()])
+      await Promise.allSettled([harness?.close(), gondolin.close()])
     },
   }
 }

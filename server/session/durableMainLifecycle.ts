@@ -7,6 +7,7 @@ import {
 } from '../../src/lib/policyPreferences'
 import { isRemoteWorkspaceKey } from '../../src/lib/workspaceLocation'
 import { openMultiDurableHarness } from '../pi/durable/multiHarness'
+import type { GondolinVmPool } from '../pi/durable/gondolinPool'
 import type { MultiDurableHarness } from '../pi/durable/multiHarnessTypes'
 import type { DurableMcpOAuthHooks } from '../pi/durable/mcpTransport'
 import type { RemotePlatform, SshConnectOptions } from '../pi/durable/remoteEnvManager'
@@ -24,8 +25,7 @@ import { createDurableWebToolsWiring } from '../pi/durable/webTools'
 import { durableSessionPath, parseDurableSessionPath } from './durablePath'
 import { listInactiveDurableConversationIds } from './durableSessionQueries'
 import type { ActiveDurableContext } from './durableMainCommands'
-import type { MainExtensionUiGate } from './durableMainUiGate'
-import { DURABLE_REVIEW_TIMEOUT_MS } from './durableMainUiGate'
+import { DURABLE_REVIEW_TIMEOUT_MS, type MainExtensionUiGate } from './durableMainUiGate'
 import type { ConversationViewMeta } from '../pi/durable/viewProjector'
 import { resolveNewConversationModel } from './durableAuthSync'
 import { resolveOrchestratorSpecs } from './durableMainModelCommands'
@@ -63,6 +63,7 @@ export async function openMainMultiHarness(deps: {
   isGateConversationAllowed?: (conversationId: number) => boolean | Promise<boolean>
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
+  gondolinPool?: GondolinVmPool
   webSearchStore?: WebSearchStore
   getAgentDir: () => string
   runtime: OpenPiModelsRuntime
@@ -97,6 +98,7 @@ export async function openMainMultiHarness(deps: {
       : undefined,
     artifactStore: deps.artifactStore,
     egressProxy: deps.egressProxy,
+    gondolinPool: deps.gondolinPool,
     isStrictHomeReadsEnabled: () =>
       readPolicyPreferences((k) => deps.sessionIndex.getPref(k)).sandboxStrictHomeReads,
     mcpOAuth: deps.mcpOAuth,
@@ -265,15 +267,14 @@ export async function resolveAndAttachDurableSession(deps: {
     await harness.openConversation({ conversationId, cwd, branchConversationIds })
     return attachDurable(conversationId, rootId, cwd, { ownerTaskId: null, workspacePath })
   }
-
   if (sessionFile) {
     const durableId = parseDurableSessionPath(sessionFile)
     if (durableId !== null) return openExisting(durableId)
     const source = await findOrImportJsonl({ sessionFile, cwd, sessionIndex, harness, chooseModel })
-    if (source.type === 'existing') return openExisting(source.conversationId)
-    return attachDurable(source.conversationId, source.conversationId, cwd)
+    return source.type === 'existing'
+      ? openExisting(source.conversationId)
+      : attachDurable(source.conversationId, source.conversationId, cwd)
   }
-
   const { modelRef, thinkingLevel } = await chooseModel()
   const created = await harness.createConversation(
     thinkingLevel ? { cwd, model: modelRef, thinkingLevel } : { cwd, model: modelRef }
@@ -285,12 +286,7 @@ export async function resolveAndAttachDurableSession(deps: {
       fallbackModel: modelRef,
       cmd: deps.initialOrchestrator,
     })
-    await harness.setOrchestrator(created.conversationId, {
-      enabled: true,
-      planner: resolved.planner,
-      executor: resolved.executor,
-      reviewCadence: resolved.reviewCadence,
-    })
+    await harness.setOrchestrator(created.conversationId, { enabled: true, ...resolved })
   }
   if (deps.pendingPermissionMode) {
     await harness.setConversationPermissionMode(created.conversationId, deps.pendingPermissionMode)

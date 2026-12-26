@@ -58,6 +58,7 @@ export interface CreateConversationInput {
   cwd: string
   model: DurableModelRef
   thinkingLevel?: ModelThinkingLevel
+  executionBackend?: 'local' | 'gondolin'
 }
 
 export interface OpenConversationInput {

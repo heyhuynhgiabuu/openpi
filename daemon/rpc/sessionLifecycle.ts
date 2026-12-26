@@ -52,7 +52,10 @@ export function createDurableLifecycleHandlers(deps: SessionRpcDeps): DurableLif
       const targetIds = await deps.sessionIndex.listDurableDeletionTargets(paths)
       const targetPathSet = new Set([...paths, ...targetIds.map((id) => durableSessionPath(id))])
       const removedActivityIds = await removeActivityEntries(deps.host, targetIds)
-      for (const id of targetIds) await deps.host.abortConversation(id)
+      for (const id of targetIds) {
+        await deps.host.abortConversation(id)
+        await deps.host.evictGondolinConversation?.(id).catch(() => undefined)
+      }
       const changed = await withActivityRestoreOnFailure(
         deps.host,
         targetIds,

@@ -8,6 +8,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Shield,
 } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
 import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
@@ -228,6 +229,38 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
                 <span>New in Git Worktree</span>
               </button>
             )}
+          </Show>
+
+          <Show
+            when={
+              Boolean(window.openpi?.gondolin) &&
+              props.workspacePath &&
+              !isRemoteWorkspaceKey(props.workspacePath)
+            }
+          >
+            <button
+              type="button"
+              role="menuitem"
+              class="topbar-more-item"
+              onClick={() =>
+                runAndClose(
+                  () =>
+                    void window.openpi
+                      .newSession(
+                        props.workspacePath,
+                        props.onNewWorktreeSession ? 'worktree' : 'local',
+                        undefined,
+                        'gondolin'
+                      )
+                      .catch(() => undefined)
+                )
+              }
+            >
+              <Shield size={13} aria-hidden="true" />
+              <span>
+                {props.onNewWorktreeSession ? 'New in Micro-VM (Worktree)' : 'New in Micro-VM'}
+              </span>
+            </button>
           </Show>
         </div>
       </Show>

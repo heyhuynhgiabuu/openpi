@@ -54,6 +54,7 @@ describe('session index schema', () => {
       'conversation_artifacts',
       'dev_previews',
       'file_sessions',
+      'gondolin_secrets',
       'notification_events',
       'permission_rules',
       'prefs',
