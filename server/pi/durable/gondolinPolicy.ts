@@ -229,8 +229,11 @@ export function isUnsafeGondolinSymlinkTarget(linkVfsPath: string, target: strin
   if (cleanTarget.startsWith('/')) {
     resolvedGuest = path.posix.normalize(cleanTarget)
   } else {
-    const cleanLink = linkVfsPath.replace(/\\/g, '/').replace(/^\/+/, '')
-    const guestLink = path.posix.join(GUEST_WORKSPACE, cleanLink)
+    const normalizedLink = path.posix.normalize(`/${linkVfsPath.replace(/\\/g, '/')}`)
+    const guestLink =
+      normalizedLink === GUEST_WORKSPACE || normalizedLink.startsWith(`${GUEST_WORKSPACE}/`)
+        ? normalizedLink
+        : path.posix.join(GUEST_WORKSPACE, normalizedLink.replace(/^\/+/, ''))
     resolvedGuest = path.posix.resolve(path.posix.dirname(guestLink), cleanTarget)
   }
   if (resolvedGuest !== GUEST_WORKSPACE && !resolvedGuest.startsWith(`${GUEST_WORKSPACE}/`)) {

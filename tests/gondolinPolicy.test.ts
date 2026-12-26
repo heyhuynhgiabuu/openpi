@@ -87,18 +87,22 @@ describe('gondolinPolicy VFS shadow, egress rules, and real createHttpHooks isol
     await expect(shadow.stat('/.env.local')).rejects.toThrow(/ENOENT|ERRNO_2/)
     expect((await shadow.stat('/.env.example')).isFile()).toBe(true)
 
-    // Guest VFS symlink target validation rejects escapes and shadowed targets.
-    for (const bad of [
-      '/etc/passwd',
-      '/Users/admin/.aws',
-      '../../etc/passwd',
-      '/workspace/.git/config',
-      '../.env.local',
-    ]) {
-      expect(isUnsafeGondolinSymlinkTarget('/sub/link', bad), bad).toBe(true)
+    // Guest VFS symlink target validation rejects escapes and shadowed targets for both
+    // guest-visible (/workspace/...) and mount-relative paths.
+    for (const [linkPath, bad] of [
+      ['/sub/link', '/etc/passwd'],
+      ['/sub/link', '/Users/admin/.aws'],
+      ['/sub/link', '../../etc/passwd'],
+      ['/sub/link', '/workspace/.git/config'],
+      ['/sub/link', '../.env.local'],
+      ['/workspace/link', '../secret'],
+      ['/workspace/sub/link', '../../etc/passwd'],
+      ['/workspace/sub/link', '../.git/hooks/pre-commit'],
+    ] as const) {
+      expect(isUnsafeGondolinSymlinkTarget(linkPath, bad), `${linkPath} -> ${bad}`).toBe(true)
     }
-    expect(isUnsafeGondolinSymlinkTarget('/sub/link', '/workspace/src/a.ts')).toBe(false)
-    expect(isUnsafeGondolinSymlinkTarget('/sub/link', './sibling.ts')).toBe(false)
+    expect(isUnsafeGondolinSymlinkTarget('/workspace/sub/link', '/workspace/src/a.ts')).toBe(false)
+    expect(isUnsafeGondolinSymlinkTarget('/workspace/sub/link', './sibling.ts')).toBe(false)
   })
 
   it('enforces curated allowlist, explicit Allow/Deny rules, and never lets secret hosts bypass egress', () => {

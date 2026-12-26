@@ -172,6 +172,14 @@ describe('createGondolinExecutionEnv', () => {
     expect(infoOk.ok && infoOk.value.kind).toBe('file')
     const infoLink = await env.fileInfo('/workspace/escape-link.txt', BACKGROUND_CONTEXT)
     expect(infoLink.ok).toBe(false)
+    if (!infoLink.ok) expect(infoLink.error.code).toBe('permission_denied')
+    const missingReader = await env.openBinaryReader(
+      '/workspace/does-not-exist.txt',
+      {},
+      BACKGROUND_CONTEXT
+    )
+    expect(missingReader.ok).toBe(false)
+    if (!missingReader.ok) expect(missingReader.error.code).toBe('not_found')
   })
 
   it('execs inside Gondolin VM with /workspace cwd, strips host env, streams output, handles abort, and fails closed on VM error', async () => {

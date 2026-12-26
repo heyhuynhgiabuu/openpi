@@ -77,10 +77,8 @@ function wrapPooledVm(
         release()
         throw err
       }
-      const tracked = Promise.resolve(proc).finally(release)
-      return Object.assign(tracked, {
-        output: () => proc.output(),
-      })
+      void Promise.resolve(proc).then(release, release)
+      return proc
     },
   }
 }

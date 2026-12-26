@@ -42,7 +42,21 @@ function ensureSafeParentDirs(
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
       if (code !== 'ENOENT') return mapFsError(error, rawPath)
-      fs.mkdirSync(cursor)
+      try {
+        fs.mkdirSync(cursor)
+      } catch (mkdirErr) {
+        const mCode =
+          mkdirErr && typeof mkdirErr === 'object' && 'code' in mkdirErr ? mkdirErr.code : undefined
+        if (mCode !== 'EEXIST') return mapFsError(mkdirErr, rawPath)
+        const st = fs.lstatSync(cursor)
+        if (st.isSymbolicLink() || !st.isDirectory()) {
+          return new FileError(
+            'permission_denied',
+            'Refusing symlink or non-directory parent',
+            rawPath
+          )
+        }
+      }
     }
   }
   return null
@@ -203,6 +217,16 @@ export async function safeRenameFile(
   try {
     assertNoSymlinkComponents(canonicalWorkspace, srcHostPath, 'write')
     assertNoSymlinkComponents(canonicalWorkspace, dstHostPath, 'write')
+  } catch (error) {
+    return err(
+      new FileError(
+        'permission_denied',
+        error instanceof Error ? error.message : String(error),
+        rawSrc
+      )
+    )
+  }
+  try {
     if (fs.lstatSync(srcHostPath).isDirectory()) {
       const treeErr = assertTreeHasNoShadowedEntries(canonicalWorkspace, srcHostPath, rawSrc)
       if (treeErr) return err(treeErr)

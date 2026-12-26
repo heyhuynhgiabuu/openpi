@@ -73,6 +73,10 @@ export function verifyRealTarget(
     }
     return null
   } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+      return mapFsError(error, rawPath)
+    }
     return new FileError(
       'permission_denied',
       error instanceof Error ? error.message : 'Symlink verification failed',
@@ -256,6 +260,16 @@ export function safeFileInfo(
 ): Result<FileInfo, FileError> {
   try {
     assertNoSymlinkComponents(canonicalWorkspace, hostPath, 'read')
+  } catch (error) {
+    return err(
+      new FileError(
+        'permission_denied',
+        error instanceof Error ? error.message : String(error),
+        rawPath
+      )
+    )
+  }
+  try {
     const stat = fs.lstatSync(hostPath)
     if (stat.isSymbolicLink()) {
       return err(new FileError('permission_denied', 'Symlink rejected in Gondolin jail', rawPath))
