@@ -35,7 +35,7 @@ import {
   type BodyParse,
 } from './serverHttp'
 import { dispatchFileRoute, isFileRouteHandler, type RemoteFileRouteOptions } from './serverFiles'
-import { handlePairRequest } from './serverPair'
+import { handleAuthBootstrapRoute } from './serverPair'
 import { handleRpcHttpRequest, type RemoteRpcDispatcher } from './serverRpc'
 import { dispatchUploadPutRoute, type RemoteTicketRouteOptions } from './serverTickets'
 
@@ -43,21 +43,20 @@ export { DEFAULT_REMOTE_HOST, DEFAULT_REMOTE_PORT, resolveRemoteBind }
 export type { BodyParse, RemoteRpcDispatcher }
 
 /** Read-model/stream handlers, supplied by later slices; absent = 501 for now. */
-export type RemoteHandlers = Partial<Record<Exclude<RemoteHandlerId, 'pair'>, RemoteHandler>>
+export type RemoteHandlers = Partial<
+  Record<Exclude<RemoteHandlerId, 'pair' | 'viewer-redeem'>, RemoteHandler>
+>
 
 export interface RemoteHandler {
   (context: RemoteRequestContext): Promise<unknown>
 }
 
 export interface RemoteRequestContext {
-  /** Decoded path parameter, keyed as declared in the allowlist pattern. */
   params: Record<string, string>
-  /** Parsed JSON body (POST only; validated further by the handler). */
   body: unknown
-  /** The authenticated device, when the route is bearer-guarded. */
   deviceId: number
-  /** The authenticated device's live role, always populated by the HTTP server. */
   role?: DeviceRole
+  expiresAt?: string | null
 }
 
 export interface RemoteServerOptions {
@@ -149,8 +148,8 @@ async function handleRequest(
       return
     }
 
-    if (match.route.handler === 'pair') {
-      await handlePairRequest(options, state, request, response)
+    if (match.route.handler === 'pair' || match.route.handler === 'viewer-redeem') {
+      await handleAuthBootstrapRoute(match.route.handler, options, state, request, response)
       return
     }
     if (isFileRouteHandler(match.route.handler)) {
@@ -233,6 +232,7 @@ async function handleRequest(
       await handleEventsRoute({
         handler: match.route.handler,
         deviceId: device.id,
+        expiresAtMs: device.expiresAt ? Date.parse(device.expiresAt) : null,
         isDeviceActive: (id) => options.auth.isDeviceActive(id),
         hub: options.hub,
         authorizeConversationEvents: options.authorizeConversationEvents,
@@ -260,7 +260,6 @@ async function handleRequest(
 
     const handler = options.handlers[match.route.handler]
     if (!handler) {
-      // Allowlisted but not wired yet (read models arrive in a later slice).
       respond(response, 501, { error: 'not_in_allowlist' })
       return
     }
@@ -270,6 +269,7 @@ async function handleRequest(
       body,
       deviceId: device.id,
       role: liveRole,
+      expiresAt: device.expiresAt,
     })
     if (isStatusResult(result)) {
       respond(response, result.status, result.body)
@@ -290,11 +290,11 @@ async function handleRequest(
 async function authenticate(
   options: RemoteServerOptions,
   request: IncomingMessage
-): Promise<{ id: number; role: DeviceRole } | null> {
+): Promise<{ id: number; role: DeviceRole; expiresAt: string | null } | null> {
   const header = request.headers.authorization
   if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null
   const token = header.slice('Bearer '.length)
   if (token.length === 0 || token.length > 512) return null
   const device = await options.auth.verify(token)
-  return device ? { id: device.id, role: device.role } : null
+  return device ? { id: device.id, role: device.role, expiresAt: device.expiresAt } : null
 }

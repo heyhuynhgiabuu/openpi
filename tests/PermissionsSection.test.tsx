@@ -240,7 +240,7 @@ describe('PermissionsSection', () => {
     const prefs = {
       preApplyReview: false,
       sandboxNetworkEgress: false,
-      sandboxStrictHomeReads: true,
+      sandboxStrictHomeReads: false,
     }
     setRuntimeCapabilities({ isWebMode: true, controlEnabled: true })
     const view = render(() => (
@@ -256,7 +256,7 @@ describe('PermissionsSection', () => {
       name: /Restrict agent reads from personal folders/i,
     })) as HTMLButtonElement
     expect(strictSwitch.disabled).toBe(false)
-    expect(strictSwitch.getAttribute('aria-checked')).toBe('true')
+    expect(strictSwitch.getAttribute('aria-checked')).toBe('false')
 
     fireEvent.click(view.getByText('Advanced'))
     fireEvent.click((await view.findAllByText('Open'))[0])

@@ -57,7 +57,7 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
       name: /Restrict agent reads from personal folders/i,
     })
     await expect(strictSwitch).toBeVisible({ timeout: 10_000 })
-    await expect(strictSwitch).toHaveAttribute('aria-checked', 'false')
+    await expect(strictSwitch).toHaveAttribute('aria-checked', 'true')
     const [saveResp] = await Promise.all([
       page.waitForResponse(
         (r) =>
@@ -67,7 +67,7 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
       strictSwitch.click(),
     ])
     expect(saveResp.status()).toBe(200)
-    await expect(strictSwitch).toHaveAttribute('aria-checked', 'true')
+    await expect(strictSwitch).toHaveAttribute('aria-checked', 'false')
 
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Settings' }).click()
@@ -75,7 +75,7 @@ test('exercises v0.13 surfaces against coca-daemon in Chromium (policy prefs, up
     await reloadedDialog.getByRole('button', { name: 'Permissions' }).click()
     await expect(
       reloadedDialog.getByRole('switch', { name: /Restrict agent reads from personal folders/i })
-    ).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 })
+    ).toHaveAttribute('aria-checked', 'false', { timeout: 10_000 })
     await page.keyboard.press('Escape')
     await expect(reloadedDialog).toBeHidden({ timeout: 5_000 })
 

@@ -4,47 +4,43 @@ import { createDaemonClient, DaemonRpcError } from '../../lib/daemon/daemonClien
 import {
   registerWebUnpairHandler,
   resetRuntimeCapabilities,
-  runtimeCapabilities,
 } from '../../lib/daemon/runtimeCapabilities'
 import type { SseStatus } from '../../lib/daemon/sseStream'
 import { createWebOpenPiAdapter, type WebOpenPiAdapter } from '../../lib/daemon/webOpenPiAdapter'
 import { writeStoredActiveSession } from '../../lib/daemon/webOpenPiState'
 import { disableWebPush, registerWebPushClient, startPushPresence } from '../../lib/daemon/webPush'
+import {
+  consumeViewerInviteFromHash,
+  readInitialWebToken,
+  readOwnerToken,
+  redeemViewerInviteHttp,
+  writeOwnerToken,
+  writePendingViewerInvite,
+  writeViewerToken,
+  type ActiveTokenSlot,
+} from '../../lib/daemon/webTokenStorage'
 import { WebPairingGate } from './WebPairingGate'
+import { WebStatusBanner } from './WebStatusBanner'
 import { WebWorkspacePickerModal } from './WebWorkspacePickerModal'
 
-const DEVICE_TOKEN_STORAGE_KEY = 'coca:web:deviceToken'
-
-function readStoredToken(): string | null {
-  try {
-    return typeof localStorage !== 'undefined'
-      ? localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)
-      : null
-  } catch {
-    return null
-  }
-}
-
-function writeStoredToken(token: string | null): void {
-  try {
-    if (typeof localStorage === 'undefined') return
-    if (token) localStorage.setItem(DEVICE_TOKEN_STORAGE_KEY, token)
-    else localStorage.removeItem(DEVICE_TOKEN_STORAGE_KEY)
-  } catch {
-    // Storage unavailable.
-  }
-}
-
 type BootstrapPhase = 'checking' | 'pairing' | 'error' | 'ready'
+
+const OWNER_SELF_CLICK_NOTICE =
+  'Already signed in on this browser — viewer link was not redeemed. Open it in a private window to preview.'
 
 export function WebBootstrap() {
   const [phase, setPhase] = createSignal<BootstrapPhase>('checking')
   const [pairError, setPairError] = createSignal<string | null>(null)
   const [bootError, setBootError] = createSignal<string | null>(null)
+  const [viewerNotice, setViewerNotice] = createSignal<string | null>(null)
   const [sseStatus, setSseStatus] = createSignal<SseStatus>('closed')
   const [cfAccessExpired, setCfAccessExpired] = createSignal(false)
   const [wsPickerOpen, setWsPickerOpen] = createSignal(false)
-  let token = readStoredToken()
+
+  const initial = readInitialWebToken()
+  let pendingViewerInvite = consumeViewerInviteFromHash()
+  let token: string | null = initial?.token ?? null
+  let tokenSlot: ActiveTokenSlot = initial?.slot ?? 'owner'
   let adapter: WebOpenPiAdapter | null = null
   let stopPresence: (() => void) | null = null
   let resolvePicker: ((result: { cancelled: boolean; path?: string }) => void) | null = null
@@ -72,12 +68,18 @@ export function WebBootstrap() {
     }
   }
 
+  const clearPendingViewerInvite = () => {
+    pendingViewerInvite = null
+    writePendingViewerInvite(null)
+  }
+
   const unpair = (message?: string) => {
     connectAttempt += 1
+    clearPendingViewerInvite()
     stopPresence?.()
     stopPresence = null
     const prevToken = token
-    if (prevToken) {
+    if (prevToken && tokenSlot === 'owner') {
       const cleanupClient = createDaemonClient({
         baseUrl: client.baseUrl,
         getToken: () => prevToken,
@@ -85,12 +87,15 @@ export function WebBootstrap() {
       void disableWebPush(cleanupClient).catch(() => undefined)
     }
     token = null
-    writeStoredToken(null)
+    if (tokenSlot === 'viewer') writeViewerToken(null)
+    else writeOwnerToken(null)
+    tokenSlot = 'owner'
     writeStoredActiveSession(null)
     void client.closeFileSession().catch(() => undefined)
     teardownAdapter()
     setCfAccessExpired(false)
     setBootError(null)
+    setViewerNotice(null)
     setPairError(message ?? null)
     setPhase('pairing')
   }
@@ -106,15 +111,51 @@ export function WebBootstrap() {
     },
   })
 
+  const redeemInviteIfPending = async (): Promise<boolean> => {
+    const invite = pendingViewerInvite
+    if (!invite) return false
+    const existingOwner = readOwnerToken()
+    if (existingOwner) {
+      // Probe with a throwaway client so a stale 401 does not fire `unpair()` and cancel `connectAttempt`.
+      const probeClient = createDaemonClient({
+        baseUrl: client.baseUrl,
+        getToken: () => existingOwner,
+      })
+      try {
+        await probeClient.health()
+        clearPendingViewerInvite()
+        token = existingOwner
+        tokenSlot = 'owner'
+        if (!disposed) setViewerNotice(OWNER_SELF_CLICK_NOTICE)
+        return false
+      } catch (err) {
+        if (err instanceof DaemonRpcError && err.code === 'unauthorized') {
+          writeOwnerToken(null)
+          token = null
+        } else {
+          throw err
+        }
+      }
+    }
+    const redeemed = await redeemViewerInviteHttp(client.baseUrl, invite)
+    clearPendingViewerInvite()
+    token = redeemed.deviceToken
+    tokenSlot = 'viewer'
+    writeViewerToken(redeemed.deviceToken)
+    return true
+  }
+
   const connect = async () => {
     const attempt = ++connectAttempt
-    if (!token) {
-      setPhase('pairing')
-      return
-    }
     setBootError(null)
     setPhase('checking')
     try {
+      await redeemInviteIfPending()
+      if (disposed || attempt !== connectAttempt) return
+      if (!token) {
+        setPhase('pairing')
+        return
+      }
       await client.health()
       if (disposed || attempt !== connectAttempt || !token) return
       teardownAdapter()
@@ -133,14 +174,20 @@ export function WebBootstrap() {
       adapter = next
       window.openpi = next.api
       registerWebUnpairHandler(() => unpair())
-      registerWebPushClient(client)
+      if (tokenSlot !== 'viewer') registerWebPushClient(client)
       await next.bootstrap()
       if (!disposed && attempt === connectAttempt && adapter === next) {
-        stopPresence = startPushPresence(client)
+        if (tokenSlot !== 'viewer') stopPresence = startPushPresence(client)
         setPhase('ready')
       }
     } catch (err) {
       if (disposed || attempt !== connectAttempt) return
+      if (err instanceof DaemonRpcError && err.code === 'bad_code') {
+        clearPendingViewerInvite()
+        setPairError(err.message)
+        setPhase('pairing')
+        return
+      }
       if (err instanceof DaemonRpcError && err.code === 'cf_access_invalid') {
         setCfAccessExpired(true)
         teardownAdapter()
@@ -168,16 +215,14 @@ export function WebBootstrap() {
   })
 
   const handlePaired = (deviceToken: string) => {
+    clearPendingViewerInvite()
     token = deviceToken
-    writeStoredToken(deviceToken)
+    tokenSlot = 'owner'
+    writeOwnerToken(deviceToken)
     setCfAccessExpired(false)
     setPairError(null)
     void connect()
   }
-
-  const showBanner = () =>
-    phase() === 'ready' &&
-    (cfAccessExpired() || !runtimeCapabilities().controlEnabled || sseStatus() === 'reconnecting')
 
   const reloadPage = () => {
     if (typeof window !== 'undefined') window.location.reload()
@@ -224,35 +269,14 @@ export function WebBootstrap() {
       </Show>
 
       <Show when={phase() === 'ready'}>
-        <Show when={showBanner()}>
-          <div
-            class={`web-status-banner${cfAccessExpired() ? ' web-status-banner--interactive' : ''}`}
-            role={cfAccessExpired() ? 'alert' : 'status'}
-          >
-            <Show
-              when={cfAccessExpired()}
-              fallback={
-                <>
-                  <Show when={sseStatus() === 'reconnecting'}>
-                    <span>Reconnecting to daemon…</span>
-                  </Show>
-                  <Show
-                    when={sseStatus() !== 'reconnecting' && !runtimeCapabilities().controlEnabled}
-                  >
-                    <span>
-                      Read-only mode — start daemon with --control-enabled to send commands.
-                    </span>
-                  </Show>
-                </>
-              }
-            >
-              <span>Cloudflare Access session expired</span>
-              <button type="button" class="web-status-banner-btn" onClick={reloadPage}>
-                Reload to sign in
-              </button>
-            </Show>
-          </div>
-        </Show>
+        <WebStatusBanner
+          cfAccessExpired={cfAccessExpired()}
+          viewerNotice={viewerNotice()}
+          sseStatus={sseStatus()}
+          onReload={reloadPage}
+          onDismissNotice={() => setViewerNotice(null)}
+          onLeaveView={() => unpair()}
+        />
         <App />
         <WebWorkspacePickerModal
           open={wsPickerOpen()}

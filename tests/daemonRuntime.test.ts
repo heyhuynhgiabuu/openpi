@@ -153,6 +153,8 @@ describe('daemon/runtime (in-process)', () => {
       hasActiveSession: false,
       browserAvailable: false,
       multiSession: true,
+      deviceRole: 'owner',
+      deviceExpiresAt: null,
     })
     state.faux?.setResponses([() => fauxAssistantMessage([fauxText('deduped reply')])])
     const submitOnce = () =>

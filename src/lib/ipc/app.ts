@@ -20,15 +20,27 @@ export type SetPref = z.infer<typeof setPrefSchema>
 
 // ─── Remote surface (Settings → Remote; the PWA is the phone-side client) ───
 
+export const remoteDeviceRoleSchema = z.enum(['owner', 'operator', 'viewer'])
+export type RemoteDeviceRole = z.infer<typeof remoteDeviceRoleSchema>
+
 export const remoteDeviceSchema = z.object({
   id: z.number(),
   name: z.string(),
-  role: z.enum(['owner', 'operator', 'viewer']).optional(),
+  role: remoteDeviceRoleSchema.optional(),
   createdAt: z.string(),
   lastSeenAt: z.string().nullable(),
   revokedAt: z.string().nullable(),
+  expiresAt: z.string().nullable().optional(),
 })
 export type RemoteDevice = z.infer<typeof remoteDeviceSchema>
+
+export const viewerInviteResultSchema = z.object({
+  inviteToken: z.string().min(1),
+  inviteExpiresAt: z.number().int().positive(),
+  deviceTtlMinutes: z.number().int().positive(),
+  name: z.string().min(1),
+})
+export type ViewerInviteResult = z.infer<typeof viewerInviteResultSchema>
 
 export const remoteStatusSchema = z.object({
   enabled: z.boolean(),
@@ -42,6 +54,20 @@ export type RemoteStatus = z.infer<typeof remoteStatusSchema>
 
 export const remoteSetEnabledRequestSchema = z.object({ enabled: z.boolean() }).strict()
 export type RemoteSetEnabledRequest = z.infer<typeof remoteSetEnabledRequestSchema>
+
+export interface OpenPiRemoteAPI {
+  remoteStatus(): Promise<RemoteStatus>
+  remoteSetEnabled(enabled: boolean): Promise<RemoteStatus>
+  remoteSetControlEnabled(enabled: boolean): Promise<RemoteStatus>
+  remoteBeginPairing(): Promise<{ code: string; expiresAt: number }>
+  remoteCancelPairing(): Promise<void>
+  remoteRevokeDevice(id: number): Promise<void>
+  remoteSetDeviceRole?(id: number, role: RemoteDeviceRole): Promise<void>
+  remoteCreateViewerInvite?(input?: {
+    name?: string
+    deviceTtlMinutes?: number
+  }): Promise<ViewerInviteResult>
+}
 
 export const remotePairStartSchema = z.object({
   code: z.string().regex(/^\d{6}$/),
