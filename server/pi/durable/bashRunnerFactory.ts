@@ -19,50 +19,82 @@ export async function getOrCreateBashRunner(deps: {
 }): Promise<BashRunner> {
   const { conversationId, cwd, envController, bashRunners, getHarness, resolveOwnerRootId, ctx } =
     deps
-  const state = envController.stateOf(conversationId) ?? workspaceEnvStateFromKey(cwd)
+  const liveHarness = getHarness()
+  const state = liveHarness
+    ? await envController.ensureState(conversationId, liveHarness, ctx)
+    : (envController.stateOf(conversationId) ?? workspaceEnvStateFromKey(cwd))
   const isRemote = state.kind === 'remote'
+  const isGondolin = state.kind === 'gondolin'
   const runnerKey = isRemote
     ? `remote\u0000${state.targetId}\u0000${state.remoteCwd}`
-    : `local\u0000${conversationId}\u0000${cwd}`
+    : isGondolin
+      ? `gondolin\u0000${conversationId}\u0000${cwd}`
+      : `local\u0000${conversationId}\u0000${cwd}`
   const existing = bashRunners.get(runnerKey)
   if (existing) return existing
 
-  const resolveLocalBashEnv = async () => {
+  const resolveConvBashEnv = async () => {
     let readOnlyWorkspace = false
+    let rootConversationId: number | undefined
     const harness = getHarness()
     if (harness) {
       const convId = conversationIdOf(conversationId)
       const policySnap = await harness.snapshot(ConversationPolicyDoc, convId, ctx)
-      const rootId =
+      rootConversationId =
         policySnap?.rootConversationId ?? (await resolveOwnerRootId(conversationId, ctx))
       const orchSnap = await harness.snapshot(
         OrchestratorDoc,
-        rootId !== undefined ? conversationIdOf(rootId) : convId,
+        rootConversationId !== undefined ? conversationIdOf(rootConversationId) : convId,
         ctx
       )
       readOnlyWorkspace = isSplitOrchestrator(orchSnap) && orchSnap.phase === 'plan'
     }
     return envController.resolveExecutionEnvForConversation(conversationId, cwd, {
       readOnlyWorkspace,
+      rootConversationId,
     })
   }
   const initialEnv = isRemote
     ? await envController.resolveExecutionEnvForConversation(conversationId, cwd)
-    : envController.manager.envForLocal(cwd)
+    : isGondolin
+      ? await resolveConvBashEnv()
+      : envController.manager.envForLocal(cwd)
   const runner = createBashRunner(
     initialEnv,
     ctx,
     isRemote
       ? undefined
-      : {
-          resolveEnv: resolveLocalBashEnv,
-          inheritEnv: false,
-          prepareEnv: (dir) => ({
-            ...scrubLocalBashEnv(process.env),
-            ...quietSshEnv(dir, process.env),
-          }),
-        }
+      : isGondolin
+        ? {
+            resolveEnv: resolveConvBashEnv,
+            inheritEnv: false,
+          }
+        : {
+            resolveEnv: resolveConvBashEnv,
+            inheritEnv: false,
+            prepareEnv: (dir) => ({
+              ...scrubLocalBashEnv(process.env),
+              ...quietSshEnv(dir, process.env),
+            }),
+          }
   )
   bashRunners.set(runnerKey, runner)
   return runner
+}
+
+export function evictRemoteBashRunners(
+  bashRunners: Map<string, BashRunner>,
+  targetId: string
+): void {
+  const prefix = `remote\u0000${targetId}\u0000`
+  for (const [key, runner] of bashRunners.entries()) {
+    if (!key.startsWith(prefix)) continue
+    runner.cancelAll()
+    bashRunners.delete(key)
+  }
+}
+
+export function cancelAllBashRunners(bashRunners: Map<string, BashRunner>): void {
+  for (const runner of bashRunners.values()) runner.cancelAll()
+  bashRunners.clear()
 }

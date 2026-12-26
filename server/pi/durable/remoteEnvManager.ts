@@ -1,6 +1,9 @@
+import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
+import type { Context } from '@earendil-works/chord/context'
 import { defineDoc } from '@earendil-works/pi-durable'
 import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
+import { isWindowsRemotePath } from '../../git/remotePath'
 import {
   acceptHostKey,
   type Connection,
@@ -18,6 +21,7 @@ import {
 } from '@earendil-works/pi-env'
 import type { EgressProxyHandle } from '../../services/egressProxy'
 import { createDurableExecutionEnv, type DurableExecutionEnvHandle } from './executionEnv'
+import type { GondolinVmPool } from './gondolinPool'
 
 export {
   acceptHostKey,
@@ -34,6 +38,7 @@ export {
 export type WorkspaceEnvState =
   | { kind: 'local' }
   | { kind: 'remote'; targetId: string; remoteCwd: string; workspaceKey: string }
+  | { kind: 'gondolin' }
 
 export type WorkspaceEnvDocState = {
   env: WorkspaceEnvState
@@ -64,6 +69,34 @@ export interface OpenRemoteTerminalOptions {
   onData: (text: string) => void
 }
 
+export async function canonicalizeRemoteEnvPath(
+  remoteEnv: ExecutionEnv,
+  remoteCwd: string,
+  remotePath: string,
+  ctx: Context
+): Promise<string | null> {
+  const direct = await remoteEnv.canonicalPath(remotePath, ctx)
+  if (direct.ok) return direct.value
+  if (direct.error.code !== 'not_found') return null
+  const isWin = isWindowsRemotePath(remotePath) || isWindowsRemotePath(remoteCwd)
+  const pathMod = isWin ? path.win32 : path.posix
+  const missing: string[] = []
+  let cursor = isWin ? remotePath.replace(/\//g, '\\') : remotePath
+  for (let hops = 0; hops < 64; hops += 1) {
+    const parent = pathMod.dirname(cursor)
+    if (!parent || parent === cursor) return null
+    missing.unshift(pathMod.basename(cursor))
+    cursor = parent
+    const res = await remoteEnv.canonicalPath(cursor, ctx)
+    if (res.ok) {
+      const joined = pathMod.join(res.value, ...missing)
+      return isWin ? joined.replace(/\\/g, '/') : joined
+    }
+    if (res.error.code !== 'not_found') return null
+  }
+  return null
+}
+
 export interface MultiExecutionEnvOptions {
   defaultCwd: string
   useLocalDaemon?: boolean
@@ -71,6 +104,8 @@ export interface MultiExecutionEnvOptions {
   sandbox?: 'auto' | 'off'
   /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
   egressProxy?: EgressProxyHandle
+  /** Optional Phase 3b Gondolin micro-VM pool for opt-in `gondolin` conversations. */
+  gondolinPool?: GondolinVmPool
   resolveSshTarget?: (targetId: string) => Promise<SshConnectOptions | null>
   resolveRemoteBinary?: (
     remote: Pick<RemotePlatform, 'platform' | 'arch'>,

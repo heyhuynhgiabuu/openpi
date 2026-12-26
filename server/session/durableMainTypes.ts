@@ -1,4 +1,5 @@
 import type { ExtensionUiResponse } from '../../src/lib/extensionUiTypes'
+import type { SandboxStatus } from '../../src/lib/permissionTypes'
 import type {
   AbortSubmissionResult,
   ConversationPermissionState,
@@ -17,6 +18,7 @@ import type {
   SlashCommandItem,
   StopSubagentResult,
 } from '../../src/lib/ipc'
+import type { GondolinVmPool } from '../pi/durable/gondolinPool'
 import type {
   ExecutionEnv,
   OpenRemoteTerminalOptions,
@@ -29,6 +31,7 @@ import type { ArtifactStore } from '../services/artifactStore'
 import type { CredentialCipher } from '../services/credentials/credentialStore'
 import type { OpenPiModelsRuntime } from '../services/credentials/modelsRuntime'
 import type { EgressProxyHandle } from '../services/egressProxy'
+import type { GondolinSecretStore } from '../services/gondolinSecretStore'
 import type { McpOAuthManager } from '../services/mcpOAuthManager'
 import type { PermissionStore } from '../services/permissionStore'
 import type { UnifiedDatabase } from '../services/unifiedDb'
@@ -59,6 +62,8 @@ export interface DurableMainHostDeps {
   isWorkspaceRegistered?: (workspacePath: string) => boolean | Promise<boolean>
   artifactStore?: ArtifactStore
   egressProxy?: EgressProxyHandle
+  gondolinSecretStore?: GondolinSecretStore
+  gondolinPool?: GondolinVmPool
   getAgentDir: () => string
   emitSidecarMessage: (message: SidecarMessage) => void
   emitLoginEvent: (event: ProviderLoginEvent) => void
@@ -215,5 +220,7 @@ export interface DurableMainHost {
     mode: PermissionMode | null,
     fallbackCwd?: string | null
   ): Promise<ConversationPermissionState | null>
+  getConversationSandboxStatus?(conversationId: number): Promise<SandboxStatus | null>
+  evictGondolinConversation?(conversationId: number): Promise<void>
   close(): Promise<void>
 }

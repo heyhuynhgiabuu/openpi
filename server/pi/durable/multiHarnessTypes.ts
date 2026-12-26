@@ -27,6 +27,7 @@ import type {
 } from '../../../src/lib/ipc'
 import type { BashResult } from './bash'
 import type { SshTarget } from './executionEnv'
+import type { GondolinVmPool } from './gondolinPool'
 import type { DurableMcpOAuthHooks } from './mcpTransport'
 import type { SessionSearchToolDeps } from './sessionSearch'
 import type {
@@ -103,6 +104,8 @@ export interface MultiDurableHarnessOptions {
   sandbox?: 'auto' | 'off'
   /** Optional Phase 2C local HTTP/CONNECT egress proxy handle. */
   egressProxy?: EgressProxyHandle
+  /** Optional Phase 3b Gondolin micro-VM pool for opt-in `gondolin` conversations. */
+  gondolinPool?: GondolinVmPool
   isStrictHomeReadsEnabled?: () => boolean
   resolveConversationReadOnlyDirs?: (convId: number, rootConvId?: number) => readonly string[]
   onReport?: (report: Report) => void
@@ -285,6 +288,8 @@ export interface MultiDurableHarness {
   ): Promise<ConversationPermissionState>
   /** Clear turn-scoped pre-apply review skip flag when a run settles or aborts. */
   clearTurnSkipPreApply(conversationId: number): Promise<void>
+  isGondolinConversation(conversationId: number): Promise<boolean>
+  evictGondolinConversation(conversationId: number): Promise<void>
   waitIdle(): Promise<void>
   close(): Promise<void>
 }

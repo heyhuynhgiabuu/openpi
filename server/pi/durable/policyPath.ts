@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseWorkspaceLocation } from '../../../src/lib/workspaceLocation'
 import { isWindowsRemotePath } from '../../git/remotePath'
+import { mapGondolinGuestPathToHost } from './gondolinPolicy'
 
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g
 
@@ -56,7 +57,8 @@ function decodeFileUrl(
 export function resolveToolPath(
   target: string,
   workspacePath: string | null | undefined,
-  isRemote?: boolean
+  isRemote?: boolean,
+  isGondolin?: boolean
 ): string {
   const normalized = decodeFileUrl(normalizeToolPath(target), workspacePath, isRemote)
   if (isRemote) {
@@ -75,6 +77,11 @@ export function resolveToolPath(
     }
     if (clean.startsWith('/')) return path.posix.resolve('/', clean)
     return path.posix.resolve(base, clean)
+  }
+  if (isGondolin && workspacePath) {
+    const mapped = mapGondolinGuestPathToHost(normalized, workspacePath)
+    if (path.isAbsolute(mapped)) return path.resolve(mapped)
+    return path.resolve(workspacePath, mapped)
   }
   const expanded = expandHome(normalized)
   if (path.isAbsolute(expanded)) return path.resolve(expanded)

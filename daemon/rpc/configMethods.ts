@@ -199,7 +199,8 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
             throw new RpcError(404, 'not_found')
           }
           const state = await deps.host.getConversationPermissionById(conversationId)
-          return { ...state, sandbox: localSandbox() }
+          const gondolinSandbox = await deps.host.getConversationSandboxStatus?.(conversationId)
+          return { ...state, sandbox: gondolinSandbox ?? localSandbox() }
         }
       ),
     ],
@@ -217,8 +218,9 @@ export function buildConfigRpcMethods(deps: ConfigRpcDeps): ReadonlyArray<[strin
             throw new RpcError(404, 'not_found')
           }
           const state = await deps.host.setConversationPermissionModeById(conversationId, mode)
+          const gondolinSandbox = await deps.host.getConversationSandboxStatus?.(conversationId)
           deps.onPermissionsChanged()
-          return { ...state, sandbox: localSandbox() }
+          return { ...state, sandbox: gondolinSandbox ?? localSandbox() }
         }
       ),
     ],

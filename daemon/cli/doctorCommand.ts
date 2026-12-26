@@ -21,6 +21,7 @@ import {
   checkCfAccessConfig,
   checkCloudflared,
   checkDevPreviewConfig,
+  checkGondolin,
   checkLegacyDataDirs,
   checkLegacyService,
 } from './doctorChecks'
@@ -135,15 +136,11 @@ export async function runDoctorCommand(
   ].filter(([, file]) => !fs.existsSync(file))
   checks.push(
     missingBuilds.length === 0
-      ? {
-          name: 'build',
-          status: 'ok',
-          detail: 'CLI, daemon, and renderer bundles ready (source checkout)',
-        }
+      ? { name: 'build', status: 'ok', detail: 'CLI, daemon, and renderer bundles ready' }
       : {
           name: 'build',
           status: 'fail',
-          detail: `Missing: ${missingBuilds.map(([label]) => label).join(', ')} (run \`npm run build\`)`,
+          detail: `Missing: ${missingBuilds.map(([l]) => l).join(', ')} (run \`npm run build\`)`,
         }
   )
 
@@ -290,7 +287,8 @@ export async function runDoctorCommand(
     checkCloudflared(env, platform),
     checkAllowedOrigins(parsedConfig),
     checkCfAccessConfig(parsedConfig),
-    checkDevPreviewConfig(parsedConfig)
+    checkDevPreviewConfig(parsedConfig),
+    checkGondolin({ repoRoot: opts.repoRoot, platform, arch: process.arch, homeDir, env })
   )
   const failed = checks.some((c) => c.status === 'fail')
   if (json) writeOut(JSON.stringify({ ok: !failed, checks }))

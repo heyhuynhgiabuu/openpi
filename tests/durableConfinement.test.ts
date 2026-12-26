@@ -21,7 +21,7 @@ import {
 const ROOT = join(import.meta.dirname, '..')
 const ALLOWED_DIR = 'server/pi/durable'
 const IMPORT_DURABLE_RE =
-  /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/(?:pi-durable|pi-env)/
+  /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])@earendil-works\/(?:pi-durable|pi-env|gondolin)/
 const BANNED_PACKAGES = [
   '@earendil-works/pi-coding-agent',
   '@earendil-works/pi-tui',

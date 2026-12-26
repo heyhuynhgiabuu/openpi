@@ -11,6 +11,7 @@ import {
   type PermissionSettingsSnapshot,
 } from '../../lib/permissionTypes'
 import type { PolicyPreferenceKey, PolicyPreferences } from '../../lib/policyPreferences'
+import { GondolinSecretsCard } from './GondolinSecretsCard'
 import { PermissionsAdvancedList } from './PermissionsAdvancedList'
 import { PermissionsPolicyToggles } from './PermissionsPolicyToggles'
 import { PermissionsRulesDrawer, type PermissionSubView } from './PermissionsRulesDrawer'
@@ -185,16 +186,19 @@ export function PermissionsSection(props: PermissionsSectionProps) {
               <Show when={snapshot().sandbox}>
                 {(sandbox) => {
                   const isActive = () => sandbox().active
+                  const isMicroVm = () => isActive() && sandbox().scope === 'microvm'
                   const isLinux = () => isActive() && sandbox().backend === 'linux-bwrap'
                   const isFsNet = () => isActive() && sandbox().scope === 'filesystem-network'
                   const badge = () =>
-                    isLinux()
-                      ? 'Linux FS active'
-                      : isFsNet()
-                        ? 'macOS FS + Net active'
-                        : isActive()
-                          ? 'macOS FS active'
-                          : 'Inactive'
+                    isMicroVm()
+                      ? 'Micro-VM active'
+                      : isLinux()
+                        ? 'Linux FS active'
+                        : isFsNet()
+                          ? 'macOS FS + Net active'
+                          : isActive()
+                            ? 'macOS FS active'
+                            : 'Inactive'
                   const desc = () =>
                     isLinux()
                       ? 'Local agent shell commands can only write in the workspace and temp dirs (bubblewrap); scanned workspace secrets, home credential paths, and .git are locked. Files outside the workspace remain read-only; network, user ! commands, and SSH remotes are not sandboxed.'
@@ -221,6 +225,8 @@ export function PermissionsSection(props: PermissionsSectionProps) {
                   )
                 }}
               </Show>
+
+              <GondolinSecretsCard disabled={readOnly()} onError={props.onError} />
 
               <PermissionsPolicyToggles
                 policyPrefs={props.policyPrefs}

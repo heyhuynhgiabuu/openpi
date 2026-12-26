@@ -17,12 +17,13 @@ export interface DurablePolicyOptions {
   workspacePath?: string | null
   resolveWorkspace?: (conversationId: number) => string | null
   isRemote?: boolean
+  isGondolin?: boolean
   isRemoteConversation?: (conversationId: number) => boolean
   resolvePolicyContext?: (
     conversationId: number,
     read: DocumentReader,
     context: Context
-  ) => Promise<{ workspacePath: string | null; isRemote: boolean }>
+  ) => Promise<{ workspacePath: string | null; isRemote: boolean; isGondolin?: boolean }>
   canonicalizeRemotePath?: (
     conversationId: number,
     remotePath: string,
@@ -238,6 +239,7 @@ export function policyToolHooks(options: DurablePolicyOptions = {}): ToolHooks {
             ask: boundAsk,
             workspacePath: resolved.workspacePath,
             isRemote: resolved.isRemote,
+            isGondolin: resolved.isGondolin === true,
           },
           api,
           context

@@ -32,6 +32,7 @@ const createWorktreeSchema = z
       .strict()
       .optional(),
     thinkingLevel: z.string().trim().min(1).max(32).optional(),
+    executionBackend: z.enum(['local', 'gondolin']).optional(),
   })
   .strict()
 
@@ -240,6 +241,7 @@ export function buildCreateWorktreeSessionMethod(
             workspacePath: canonical,
             model: input.model,
             thinkingLevel: input.thinkingLevel,
+            executionBackend: input.executionBackend,
           })
           await upsertSessionWorktree(deps.sessionIndex.database, {
             sessionPath: created.sessionPath,

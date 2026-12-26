@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { Context } from '@earendil-works/chord/context'
 import type { JsonObject, ToolHookCall } from '@earendil-works/pi-durable'
 import type {
@@ -16,7 +15,7 @@ import {
   planOrchestratorMcpGate,
 } from './orchestratorPolicy'
 import type { PolicyGrantMeta } from './policyDoc'
-import { checkPathViolation, planFileToolPolicy } from './policyFileEval'
+import { checkPathViolation, makeConfirmGate, planFileToolPolicy } from './policyFileEval'
 import { resolveToolPath } from './policyPath'
 import {
   evaluateWebHardPolicy,
@@ -38,6 +37,7 @@ const PREVIEW_MAX = 2048
 export interface PolicyEvalContext extends WebPolicyOptions {
   workspacePath?: string | null
   isRemote?: boolean
+  isGondolin?: boolean
   canonicalRemotePath?: string | null
   fileTools?: readonly string[]
   shellTool?: string
@@ -70,44 +70,11 @@ export type UnifiedPolicyPlan =
       evaluate: (answer: ExtensionUiResponse) => ReviewDecision
     }
 
-function stringArg(args: Record<string, unknown>, key: string): string | undefined {
-  const value = args[key]
-  return typeof value === 'string' ? value : undefined
-}
+const stringArg = (args: Record<string, unknown>, key: string): string | undefined =>
+  typeof args[key] === 'string' ? args[key] : undefined
 
-export function pathForCall(args: Record<string, unknown>): string | undefined {
-  return stringArg(args, 'path') ?? stringArg(args, 'filePath')
-}
-
-function confirmVerdict(answer: ExtensionUiResponse, denyBlock: string): ReviewDecision {
-  return answer.cancelled !== true && answer.confirmed === true ? undefined : { block: denyBlock }
-}
-
-function makeConfirmGate(
-  callId: string,
-  title: string,
-  message: string,
-  denyBlock: string,
-  options: PolicyEvalContext,
-  rememberOptions?: ConfirmRememberOption[],
-  grantMeta?: PolicyGrantMeta
-): Extract<UnifiedPolicyPlan, { kind: 'gate' }> {
-  const request: ExtensionUiRequest = {
-    id: randomUUID(),
-    method: 'confirm',
-    title,
-    message,
-  }
-  if (rememberOptions?.length) request.rememberOptions = rememberOptions
-  if (!options.durable) request.timeout = options.timeoutMs ?? DEFAULT_POLICY_TIMEOUT_MS
-  return {
-    kind: 'gate',
-    signalKey: `policy:${callId}`,
-    request,
-    grantMeta,
-    evaluate: (answer) => confirmVerdict(answer, denyBlock),
-  }
-}
+export const pathForCall = (args: Record<string, unknown>): string | undefined =>
+  stringArg(args, 'path') ?? stringArg(args, 'filePath')
 
 /** Synchronous hard-invariant check (unconditional across all modes including YOLO). */
 export function evaluateHardPolicy(
@@ -121,7 +88,12 @@ export function evaluateHardPolicy(
       options.orchestratorPlanMode,
       options.orchestratorSubagentReadonly
     ) ??
-    evaluateWebHardPolicy(call, options)
+    evaluateWebHardPolicy(call, options) ??
+    (options.isGondolin && MCP_TOOL_RE.test(call.name)
+      ? {
+          block: 'Blocked by policy: host MCP tools are disabled inside Gondolin micro-VM sessions',
+        }
+      : undefined)
   if (earlyBlock) return earlyBlock
 
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
@@ -134,10 +106,20 @@ export function evaluateHardPolicy(
       if (options.requireWorkspaceScope && !options.workspacePath) {
         return { block: 'Blocked by desktop policy: workspace scope unavailable' }
       }
-      const resolved = resolveToolPath(target, options.workspacePath, options.isRemote)
-      const evalCtx = { ...options, isReadOnlyAttachmentCall: call.name === 'read' }
-      const violation = checkPathViolation(resolved, evalCtx)
-      if (violation && violation.level === 'hard') {
+      const resolved = resolveToolPath(
+        target,
+        options.workspacePath,
+        options.isRemote,
+        options.isGondolin
+      )
+      const violation = checkPathViolation(resolved, {
+        ...options,
+        isReadOnlyAttachmentCall: call.name === 'read',
+      })
+      if (
+        violation &&
+        (violation.level === 'hard' || (options.isGondolin && violation.level === 'scope'))
+      ) {
         return { block: `Blocked by desktop policy: ${violation.reason} (${violation.rule})` }
       }
     }
@@ -151,14 +133,10 @@ export function evaluateHardPolicy(
 
   if (call.name === BROWSER_NAV_TOOL && options.gateBrowserNavigation) {
     const url = stringArg(args, 'url')
-    if (url) {
-      const verdict = userNavigationAllowed(url)
-      if (verdict.type === 'blocked') {
-        return { block: `Blocked by desktop policy: ${verdict.reason}` }
-      }
-    }
+    const verdict = url ? userNavigationAllowed(url) : null
+    if (verdict?.type === 'blocked')
+      return { block: `Blocked by desktop policy: ${verdict.reason}` }
   }
-
   return undefined
 }
 
@@ -190,7 +168,17 @@ export async function planUnifiedPolicy(
     denyBlock: string,
     rememberOptions?: ConfirmRememberOption[],
     grantMeta?: PolicyGrantMeta
-  ) => makeConfirmGate(call.id, title, message, denyBlock, options, rememberOptions, grantMeta)
+  ) =>
+    makeConfirmGate(
+      call.id,
+      title,
+      message,
+      denyBlock,
+      options,
+      DEFAULT_POLICY_TIMEOUT_MS,
+      rememberOptions,
+      grantMeta
+    )
 
   // 1. In-app browser navigation & coca.web
   if (isWebTool(call.name)) return planWebToolPolicy(call, mode, options, makeConfirm)
@@ -202,15 +190,21 @@ export async function planUnifiedPolicy(
     const parsed = new URL(verdict.url)
     const origin = parsed.origin
     const ruleAction = matchPermissionRule(rules, scope, 'browser_url', origin)
-    if (ruleAction === 'deny')
+    if (ruleAction === 'deny') {
       return {
         kind: 'block',
         reason: `Blocked by permission rule: navigation to ${origin} is denied.`,
       }
-    if (ruleAction === 'allow' || (ruleAction !== 'ask' && doc.allowedOrigins?.includes(origin)))
+    }
+    if (
+      ruleAction === 'allow' ||
+      (ruleAction !== 'ask' &&
+        (doc.allowedOrigins?.includes(origin) ||
+          isLoopbackHost(parsed.hostname) ||
+          mode === 'yolo'))
+    ) {
       return { kind: 'allow' }
-    if (ruleAction !== 'ask' && (isLoopbackHost(parsed.hostname) || mode === 'yolo'))
-      return { kind: 'allow' }
+    }
     const navRemember: ConfirmRememberOption[] | undefined =
       ruleAction === 'ask'
         ? undefined
@@ -231,70 +225,66 @@ export async function planUnifiedPolicy(
   const mcpMatch = MCP_TOOL_RE.exec(call.name)
   if (mcpMatch) {
     const ruleAction = matchPermissionRule(rules, scope, 'mcp_tool', call.name)
-    if (ruleAction === 'deny')
+    if (ruleAction === 'deny') {
       return {
         kind: 'block',
         reason: `Blocked by permission rule: MCP tool ${call.name} is denied.`,
       }
-    if (options.orchestratorPlanMode)
+    }
+    if (options.orchestratorPlanMode) {
       return planOrchestratorMcpGate(call.name, mcpMatch[1] ?? '', mcpMatch[2] ?? '', makeConfirm)
+    }
     if (
       ruleAction === 'allow' ||
       (ruleAction !== 'ask' && doc.allowedMcpTools?.includes(call.name))
-    )
+    ) {
       return { kind: 'allow' }
-    if (MCP_EVALUATE_SCRIPT_RE.test(call.name)) {
-      if (mode === 'yolo' && ruleAction !== 'ask') return { kind: 'allow' }
-      const script =
-        stringArg(args, 'function') ?? stringArg(args, 'script') ?? stringArg(args, 'code') ?? ''
-      const evalRemember: ConfirmRememberOption[] | undefined =
-        ruleAction === 'ask'
-          ? undefined
-          : [{ scope: 'conversation', label: 'Allow for conversation' }]
-      return makeConfirm(
-        'Allow the agent to run JavaScript in the browser?',
-        `MCP server: ${mcpMatch[1]}\n\n${script.slice(0, PREVIEW_MAX)}`,
-        'Blocked by desktop policy: browser script execution denied',
-        evalRemember,
-        evalRemember ? { kind: 'mcp_tool', toolName: call.name, scope } : undefined
-      )
     }
-    if (!modeEngineActive || (mode === 'yolo' && ruleAction !== 'ask')) return { kind: 'allow' }
-    const mcpRemember: ConfirmRememberOption[] | undefined =
+    const isEval = MCP_EVALUATE_SCRIPT_RE.test(call.name)
+    if ((!isEval && !modeEngineActive) || (mode === 'yolo' && ruleAction !== 'ask')) {
+      return { kind: 'allow' }
+    }
+    const remember: ConfirmRememberOption[] | undefined =
       ruleAction === 'ask'
         ? undefined
-        : [
-            { scope: 'conversation', label: 'Allow for conversation' },
-            { scope: 'always', label: 'Always allow' },
-          ]
+        : isEval
+          ? [{ scope: 'conversation', label: 'Allow for conversation' }]
+          : [
+              { scope: 'conversation', label: 'Allow for conversation' },
+              { scope: 'always', label: 'Always allow' },
+            ]
+    const script = isEval
+      ? (stringArg(args, 'function') ?? stringArg(args, 'script') ?? stringArg(args, 'code') ?? '')
+      : ''
     return makeConfirm(
-      `Allow MCP tool ${call.name}?`,
-      `Server: ${mcpMatch[1]}\nTool: ${mcpMatch[2]}`,
-      `Blocked by desktop policy: MCP tool ${call.name} denied`,
-      mcpRemember,
-      mcpRemember ? { kind: 'mcp_tool', toolName: call.name, scope } : undefined
+      isEval ? 'Allow the agent to run JavaScript in the browser?' : `Allow MCP tool ${call.name}?`,
+      isEval
+        ? `MCP server: ${mcpMatch[1]}\n\n${script.slice(0, PREVIEW_MAX)}`
+        : `Server: ${mcpMatch[1]}\nTool: ${mcpMatch[2]}`,
+      isEval
+        ? 'Blocked by desktop policy: browser script execution denied'
+        : `Blocked by desktop policy: MCP tool ${call.name} denied`,
+      remember,
+      remember ? { kind: 'mcp_tool', toolName: call.name, scope } : undefined
     )
   }
 
-  // 3. Shell tool (`bash`)
   const shellTool = options.shellTool ?? DEFAULT_SHELL_TOOL
   if (call.name === shellTool) {
     const command = stringArg(args, 'command') ?? ''
     if (options.orchestratorPlanMode) {
       return planOrchestratorBashGate(command, call.arguments, mode, makeConfirm)
     }
-    if (mode !== 'strict') return { kind: 'allow' }
-    return makeConfirm(
-      'Allow shell command?',
-      command.slice(0, PREVIEW_MAX),
-      'Blocked by desktop policy: shell command denied'
-    )
+    return mode !== 'strict'
+      ? { kind: 'allow' }
+      : makeConfirm(
+          'Allow shell command?',
+          command.slice(0, PREVIEW_MAX),
+          'Blocked by desktop policy: shell command denied'
+        )
   }
-
-  // 4. File tools (`read` / `write` / `edit`) + unified pre-apply review
   const fileTools = options.fileTools ?? DEFAULT_FILE_TOOLS
-  if (!fileTools.includes(call.name)) return { kind: 'allow' }
-  const target = pathForCall(args)
+  const target = fileTools.includes(call.name) ? pathForCall(args) : undefined
   if (!target) return { kind: 'allow' }
   return planFileToolPolicy({ call, target, options, scope, mode, rules, doc, makeConfirm })
 }

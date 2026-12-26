@@ -1,7 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { ToolHookCall } from '@earendil-works/pi-durable'
-import type { ConfirmRememberOption } from '../../../src/lib/extensionUiTypes'
+import type {
+  ConfirmRememberOption,
+  ExtensionUiRequest,
+  ExtensionUiResponse,
+} from '../../../src/lib/extensionUiTypes'
 import type {
   PermissionMode,
   PermissionRule,
@@ -19,6 +24,30 @@ import type { ConversationPolicyState, PolicyGrantMeta } from './policyDoc'
 import { checkRemoteProtectedPath, resolveToolPath } from './policyPath'
 import { planReview } from './review'
 import type { PolicyEvalContext, UnifiedPolicyPlan } from './policyEvaluation'
+import type { ReviewDecision } from './review'
+
+export function makeConfirmGate(
+  callId: string,
+  title: string,
+  message: string,
+  denyBlock: string,
+  options: PolicyEvalContext,
+  defaultTimeoutMs: number,
+  rememberOptions?: ConfirmRememberOption[],
+  grantMeta?: PolicyGrantMeta
+): Extract<UnifiedPolicyPlan, { kind: 'gate' }> {
+  const request: ExtensionUiRequest = { id: randomUUID(), method: 'confirm', title, message }
+  if (rememberOptions?.length) request.rememberOptions = rememberOptions
+  if (!options.durable) request.timeout = options.timeoutMs ?? defaultTimeoutMs
+  return {
+    kind: 'gate',
+    signalKey: `policy:${callId}`,
+    request,
+    grantMeta,
+    evaluate: (answer: ExtensionUiResponse): ReviewDecision =>
+      answer.cancelled !== true && answer.confirmed === true ? undefined : { block: denyBlock },
+  }
+}
 
 const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
 
@@ -33,7 +62,7 @@ export function isUnderRoot(targetPath: string, rootDir: string): boolean {
 }
 
 function isAllowedSkillRead(resolved: string, options: PolicyEvalContext): boolean {
-  if (options.isRemote) return false
+  if (options.isRemote || options.isGondolin) return false
   const home = homedir()
   const roots: string[] = [
     path.join(home, '.pi', 'agent', 'skills'),
@@ -49,7 +78,7 @@ function isAllowedSkillRead(resolved: string, options: PolicyEvalContext): boole
 }
 
 export function isAllowedAttachmentRead(resolved: string, options: PolicyEvalContext): boolean {
-  if (options.isRemote || !options.allowedReadRoots?.length) return false
+  if (options.isRemote || options.isGondolin || !options.allowedReadRoots?.length) return false
   return options.allowedReadRoots.some((root) => isUnderRoot(resolved, root))
 }
 
@@ -117,7 +146,12 @@ export async function planFileToolPolicy(params: {
   ) => UnifiedPolicyPlan
 }): Promise<UnifiedPolicyPlan> {
   const { call, target, options, scope, mode, rules, doc, makeConfirm } = params
-  const resolved = resolveToolPath(target, options.workspacePath, options.isRemote)
+  const resolved = resolveToolPath(
+    target,
+    options.workspacePath,
+    options.isRemote,
+    options.isGondolin
+  )
   const category = call.name === 'read' ? 'file_read' : 'file_write'
   const ruleAction = matchFileRule(
     rules,

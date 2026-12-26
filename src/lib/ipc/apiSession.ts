@@ -110,7 +110,12 @@ export interface OpenPiSessionAPI {
   sendSubagentMessage(payload: SendSubagentMessageRequest): Promise<SendSubagentMessageResult>
   resolveMostRecentSubSessionPath(payload: ReadTaskSessionHistoryPayload): Promise<string | null>
   readTaskSessionHistory(payload: ReadTaskSessionHistoryPayload): Promise<TaskSessionHistoryItem[]>
-  newSession(cwd?: string, mode?: 'local' | 'worktree', baseBranch?: string): Promise<void>
+  newSession(
+    cwd?: string,
+    mode?: 'local' | 'worktree',
+    baseBranch?: string,
+    executionBackend?: 'local' | 'gondolin'
+  ): Promise<void>
   getWorkspaceSummary(cwd: string): Promise<WorkspaceSummaryInfo>
   setWorkspaceTrust(cwd: string, trusted: boolean): Promise<WorkspaceTrustResult>
   checkPathProtection(

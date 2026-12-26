@@ -10,11 +10,13 @@ Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev
 
 ### Shipped
 
-- **Coca ADE Phase 0–2 (`docs/plans/2026-12-25-coca-ade-roadmap.md`, PRs `#527`–`#549`):**
+- **Coca ADE Phase 0–3b (`docs/plans/2026-12-25-coca-ade-roadmap.md`, PRs `#527`–`#554`):**
   - **Clean-slate `coca` cutover (`PR 0a–0b`):** unified `coca.sqlite`, `COCA_*` env/cookies/doc kinds (`coca.*`), `~/.coca-worktrees/` outside `COCA_DATA_DIR`, keeping `OPENPI_*` scrubbing and legacy protected roots intact.
   - **Continuity & Core ADE (`PR 1a–1e`):** `owner`/`operator`/`viewer` device roles across RPC/SSE/tickets, multiplexed `GET /api/v1/events` with RAM ring buffer + wake-up watchdog, SQLite `file_sessions`/`review_seen_state`/`agent_review_changes`, Web Git worktrees (`sessions.createWorktree`), detached `pty-host` surviving daemon restarts, legacy REST cleanup, and dual-listener direct Mac loopback (`127.0.0.1:8789`).
   - **Mobile Companion & Push (`PR 2a` `#546`, `PR 2b` `#548`):** dedicated `MobileShell.tsx` (`<= 768px`, 4 surfaces + `visualViewport` keyboard engine + stateful PTY log parser) and push-only Service Worker (`/sw.js`, zero `fetch` handler, zero-dep RFC 8291/8292 Web Push, encrypted VAPID keys, DNS-pinned SSRF-safe sender, Apple APNs canonical base64url `Topic`, `visible && focused` + `keepalive` presence suppression, and `push.test`).
-  - **Default-on `strictHomeReads` & Viewer Links (`PR 2c`):** macOS Seatbelt `policy.sandbox_strict_home_reads` enabled by default (`gh`/Keychain CLIs outside agent `bash`), Device Role Management UI (`owner`/`operator`/`viewer`), owner-only `devices.list`, time-bounded `remote_devices.expires_at` with zero-grace SSE/file-session cutoff, and single-use `#viewer=` Read-Only Viewer Invite Links (`sessionStorage` + owner self-click guard).
+  - **Default-on `strictHomeReads` & Viewer Links (`PR 2c` `#550`):** macOS Seatbelt `policy.sandbox_strict_home_reads` enabled by default (`gh`/Keychain CLIs outside agent `bash`), Device Role Management UI (`owner`/`operator`/`viewer`), owner-only `devices.list`, time-bounded `remote_devices.expires_at` with zero-grace SSE/file-session cutoff, and single-use `#viewer=` Read-Only Viewer Invite Links (`sessionStorage` + owner self-click guard).
+  - **Separate-Origin Live Dev Preview (`PR 3a` `#552`):** per-app single-level `p-<slug>.<domain>` proxy with dedicated CF Access validation, stripped upstream auth/cookie headers, `Domain=` cookie stripping, dynamic daemon-port/IMDS blocking, HMR WS rewriting, and leaked-socket / mid-response EOF hardening.
+  - **Opt-in Gondolin `libkrun` `ExecutionEnv` (`PR 3b` `#554`):** opt-in per-session `@earendil-works/gondolin@0.15.0` micro-VM backend (`WorkspaceEnvDoc = { kind: 'gondolin' }`), `/workspace`-only `ShadowProvider` + `O_NOFOLLOW`/`dev`/`ino` host jail with streaming `fd` line reads, fail-closed plan-phase VFS guard with live `OrchestratorDoc` sync, synthetic DNS + egress allowlist + AES-256-GCM placeholder secret injection (`gondolin_secrets`), host MCP/skill hard-block, non-downloading `coca doctor` probe, and worktree-safe `TopBarMoreMenu` Micro-VM launcher.
 
 - **`v0.13.0` features, security hardening & stabilization (PRs `#517`–`#524`):**
   - **Security hardening (`#517`):** MCP stdio OS sandboxing (blocking untrusted project `sandbox` fields, writable cache defaults, tmp/cache ownership checks), `executeBash` env scrubbing, Linux fail-closed sandbox, Cloudflare Access `sub` claim handling, and dead extensions trust hash removal.
@@ -116,18 +118,17 @@ Coca (formerly OpenPi) is a **human-enabling workbench** for [Pi](https://pi.dev
 
 ### Next
 
-1. **Multi-day live dogfooding over Cloudflare Tunnel (`http2`) + Access** (SSE/WS idle timeout behavior, mobile Safari/Android Add-to-Home-Screen, provider & MCP OAuth manual redirect flow, live SSH remote workspace verification).
-2. **Scoped Viewer Link & TLS-MITM secret proxy implementation** (evaluate based on real usage; TLS-MITM design RFC lives in `docs/decisions/2026-12-24-macos-sandbox-and-secret-proxy.md`).
-3. **Selective post-`v0.13.0` features** driven by daily usage rather than speculative parity.
+1. **Live macOS arm64 (`libkrun`) smoke of Gondolin Micro-VM** (first ~200 MB guest image pull, `/workspace` isolation, `.git`/`.env*` shadow, and plan-phase read-only mode end-to-end).
+2. **PR 3c — Thin Native SwiftUI Companion** (iOS first, macOS second) sharing the same `coca` RPC/SSE control plane once multi-day PWA dogfooding settles.
 
 ## Known constraints
 
 - Node `>=22.19.0 <25` (LTS); macOS primary, Linux/Windows tested in CI (`tests/linuxSandboxKernel.test.ts` runs against real `bubblewrap` on Ubuntu CI).
-- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.10.0` (zero `pi-coding-agent`, zero `pi-tui`, zero `electron*`, zero `@ff-labs/fff-node`/`ffi-rs`).
-- Packaging ships OS-qualified `coca-<version>-<target>.tar.gz` tarballs via `.github/workflows/release.yml` (`package-lock.json` is the single authoritative lockfile); credentials use AES-256-GCM encryption (`COCA_KEY_FILE` / `COCA_MASTER_KEY`, fallback `OPENPI_*`).
+- `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-env`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp`, `@earendil-works/pi-schema`, and `@earendil-works/chord` pinned at `1.10.0` + `@earendil-works/gondolin@0.15.0` confined to `server/pi/durable/` (zero `pi-coding-agent`, zero `pi-tui`, zero `electron*`, zero `@ff-labs/fff-node`/`ffi-rs`).
+- Packaging ships OS-qualified `coca-<version>-<target>.tar.gz` tarballs via `.github/workflows/release.yml` (`package-lock.json` is the single authoritative lockfile); credentials use AES-256-GCM encryption (`COCA_KEY_FILE` / `COCA_MASTER_KEY`).
 - Single-user, local-hosted (optionally exposed privately via `cloudflared` + Cloudflare Access), no cloud sync.
-- Inline shell mode (`⌘⇧X`) and Git worktree session creation are desktop-only and hidden/unintercepted in Web mode; use interactive Terminal PTY (`⌘J` / `⇧⌘T`).
-- Remote SSH workspaces do not support universal file attachment uploads; TLS-MITM secret proxy (`policy.sandbox_secret_proxy`) is RFC/docs-only.
+- Inline shell mode (`⌘⇧X`) is hidden/unintercepted in Web mode; use interactive Terminal PTY (`⌘J` / `⇧⌘T`).
+- Remote SSH workspaces do not support universal file attachment uploads or Gondolin micro-VMs.
 - Pi defaults to **YOLO**; Coca adds **optional** host policy rails — users can still install Pi [example extensions](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/examples/extensions) for TUI-style gates.
 
 ## References

@@ -59,7 +59,8 @@ function clampSpec(
 export async function resetOrchestratorIfIdleBeforeSubmit(
   harness: Harness,
   conversationId: number,
-  ctx: Context
+  ctx: Context,
+  onReadOnlyPhaseChange?: (conversationId: number, readOnly: boolean) => void
 ): Promise<void> {
   const convId = conversationIdOf(conversationId)
   const [snap, agentSnap] = await Promise.all([
@@ -71,6 +72,7 @@ export async function resetOrchestratorIfIdleBeforeSubmit(
   const needsReset = snap.phase === 'execute' || snap.pendingReview !== undefined
   const needsSync = needsPhaseToolsSync(agentSnap?.modelTools, 'plan', split)
   if (!needsReset && !needsSync) return
+  let resetToPlan = false
   await harness.commit(async (tx) => {
     const live = await tx.doc(LiveDoc, convId)
     if (live.run) return
@@ -78,9 +80,13 @@ export async function resetOrchestratorIfIdleBeforeSubmit(
       const orch = await tx.doc(OrchestratorDoc, convId)
       if (isOrchestratorActive(orch)) {
         await updatePhaseModelTools(tx, convId, 'plan', isSplitOrchestrator(orch))
+        resetToPlan = isSplitOrchestrator(orch)
       }
+    } else {
+      resetToPlan = split
     }
   }, ctx)
+  if (resetToPlan) onReadOnlyPhaseChange?.(conversationId, true)
 }
 
 /** Enable, update, or disable Orchestrator mode on a single durable conversation. */
@@ -250,11 +256,18 @@ export function createOrchestratorHarnessActions(
   harness: Harness,
   models: Models,
   ctx: Context,
-  onChanged?: (conversationId: number) => void
+  onChanged?: (conversationId: number) => void,
+  onReadOnlyPhaseChange?: (conversationId: number, readOnly: boolean) => void
 ) {
+  const syncReadOnly = async (conversationId: number): Promise<void> => {
+    if (!onReadOnlyPhaseChange) return
+    const snap = await harness.snapshot(OrchestratorDoc, conversationIdOf(conversationId), ctx)
+    onReadOnlyPhaseChange(conversationId, isSplitOrchestrator(snap) && snap.phase === 'plan')
+  }
   return {
     async setOrchestrator(conversationId: number, input: SetOrchestratorHarnessInput) {
       const result = await setConversationOrchestrator(harness, models, conversationId, input, ctx)
+      await syncReadOnly(conversationId)
       onChanged?.(conversationId)
       return result
     },
@@ -263,10 +276,12 @@ export function createOrchestratorHarnessActions(
       change: { model?: DurableModelRef; thinkingLevel?: ModelThinkingLevel }
     ) {
       await disableOrchestratorAndConfigure(harness, conversationId, change, ctx)
+      onReadOnlyPhaseChange?.(conversationId, false)
       onChanged?.(conversationId)
     },
     async setThinkingWithOrchestrator(conversationId: number, level: ModelThinkingLevel) {
       const applied = await setThinkingWithOrchestrator(harness, conversationId, level, ctx)
+      await syncReadOnly(conversationId)
       onChanged?.(conversationId)
       return applied
     },

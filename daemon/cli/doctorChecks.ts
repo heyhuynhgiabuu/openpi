@@ -104,6 +104,66 @@ export function checkDevPreviewConfig(config: DaemonConfig | null): DoctorCheck 
   }
 }
 
+export function checkGondolin(options: {
+  readonly repoRoot: string
+  readonly platform: NodeJS.Platform
+  readonly arch: string
+  readonly homeDir: string
+  readonly env: NodeJS.ProcessEnv
+}): DoctorCheck {
+  const { repoRoot, platform, arch, homeDir, env } = options
+  if (platform !== 'darwin' && platform !== 'linux') {
+    return {
+      name: 'gondolin',
+      status: 'warn',
+      detail: `optional micro-VM backend unsupported on ${platform}/${arch}`,
+    }
+  }
+  const nativeDir = path.join(
+    repoRoot,
+    'node_modules',
+    '@earendil-works',
+    `gondolin-native-${platform}-${arch}`
+  )
+  if (!fs.existsSync(nativeDir)) {
+    return {
+      name: 'gondolin',
+      status: 'warn',
+      detail: `gondolind native package not installed for ${platform}/${arch} (optional)`,
+    }
+  }
+  const krunDir = path.join(
+    repoRoot,
+    'node_modules',
+    '@earendil-works',
+    `gondolin-krun-runner-${platform}-${arch}`
+  )
+  const hasKrun = fs.existsSync(krunDir)
+  const qemuBin = findInPath(
+    arch === 'arm64' ? 'qemu-system-aarch64' : 'qemu-system-x86_64',
+    env,
+    platform
+  )
+  const vmm = hasKrun ? 'libkrun' : qemuBin ? 'qemu' : null
+  if (!vmm) {
+    return {
+      name: 'gondolin',
+      status: 'warn',
+      detail: 'neither libkrun runner nor qemu found (optional; needed only for Micro-VM sessions)',
+    }
+  }
+  const cacheDir =
+    env.GONDOLIN_GUEST_DIR?.trim() || path.join(homeDir, '.cache', 'gondolin', 'images')
+  const cached = fs.existsSync(cacheDir)
+  return {
+    name: 'gondolin',
+    status: 'ok',
+    detail: cached
+      ? `${vmm} ready (guest cache: ${cacheDir})`
+      : `${vmm} ready (guest image downloads on first Micro-VM start)`,
+  }
+}
+
 export function checkLegacyService(
   platform: NodeJS.Platform,
   homeDir: string,

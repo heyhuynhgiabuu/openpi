@@ -1,5 +1,6 @@
 import type { OpenPiEventsAPI, OpenPiSessionAPI } from './apiSession'
 import type { OpenPiDevPreviewAPI } from './devPreview'
+import type { OpenPiGondolinAPI } from './gondolin'
 import type { PolicyPreferenceKey, PolicyPreferences } from '../policyPreferences'
 import type { ConversationAttachment } from './attachments'
 import type { SessionSearchHit } from './sessionSearch'
@@ -290,4 +291,5 @@ export interface OpenPiAPI
   deleteSandboxedArtifact?(id: string): Promise<boolean>
   reviewSeen?: ReviewSeenAPI
   devPreview?: OpenPiDevPreviewAPI
+  gondolin?: OpenPiGondolinAPI
 }

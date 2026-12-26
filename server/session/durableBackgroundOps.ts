@@ -43,6 +43,7 @@ export interface CreateBackgroundConversationInput {
   workspacePath?: string
   model?: { provider: string; modelId: string }
   thinkingLevel?: string
+  executionBackend?: 'local' | 'gondolin'
 }
 
 export interface CreatedBackgroundConversation {
@@ -90,6 +91,13 @@ export async function createBackgroundConversation(
   const [harness, runtime] = await Promise.all([deps.getHarness(), deps.getModelsRuntime()])
   const workspacePath = input.workspacePath ?? input.cwd
   const isRemote = isRemoteWorkspaceKey(workspacePath) || isRemoteWorkspaceKey(input.cwd)
+  if (isRemote && input.executionBackend === 'gondolin') {
+    throw new BackgroundOpError(
+      400,
+      'remote_gondolin_unsupported',
+      'Gondolin micro-VM backend is not supported for remote SSH workspaces'
+    )
+  }
   const settings = createOpenPiSettingsStore({
     agentDir: deps.getAgentDir(),
     cwd: isRemote ? null : workspacePath,
@@ -144,11 +152,13 @@ export async function createBackgroundConversation(
     }
   }
 
-  const created = await harness.createConversation(
-    thinkingLevel
-      ? { cwd: input.cwd, model: modelRef, thinkingLevel }
-      : { cwd: input.cwd, model: modelRef }
-  )
+  const createInput: Parameters<MultiDurableHarness['createConversation']>[0] = {
+    cwd: input.cwd,
+    model: modelRef,
+  }
+  if (thinkingLevel) createInput.thinkingLevel = thinkingLevel
+  if (input.executionBackend) createInput.executionBackend = input.executionBackend
+  const created = await harness.createConversation(createInput)
   const conversationId = created.conversationId
   const sessionPath = durableSessionPath(conversationId)
   const now = new Date().toISOString()

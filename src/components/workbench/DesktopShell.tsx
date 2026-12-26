@@ -111,6 +111,7 @@ export function DesktopShell(props: DesktopShellProps) {
             canFork={props.topBar.canForkSession()}
             onNewSession={primaryTabs.createSession}
             onNewWorktreeSession={props.topBar.onNewWorktreeSession()}
+            onNewGondolinSession={props.topBar.onNewGondolinSession()}
             overviewOpen={props.chrome.overviewOpen()}
             onToggleOverview={props.chrome.toggleOverview}
             rightPanelOpen={props.chrome.sidePanelOpen()}

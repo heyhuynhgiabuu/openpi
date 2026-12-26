@@ -168,11 +168,19 @@ export function buildSessionRpcMethods(
               .strict()
               .optional(),
             thinkingLevel: z.string().trim().min(1).max(32).optional(),
+            executionBackend: z.enum(['local', 'gondolin']).optional(),
           })
           .strict(),
         async (input, ctx) => {
           if (!createLimiter.tryAcquire(ctx.deviceId)) {
             throw new RpcError(429, 'rate_limited', 'Too many sessions created recently')
+          }
+          if (input.executionBackend === 'gondolin' && isRemoteWorkspaceKey(input.cwd)) {
+            throw new RpcError(
+              400,
+              'remote_gondolin_unsupported',
+              'Gondolin micro-VM backend is not supported for remote SSH workspaces'
+            )
           }
           const canonical = await assertRegisteredWorkspace(deps, input.cwd)
           try {
@@ -180,6 +188,7 @@ export function buildSessionRpcMethods(
               cwd: canonical,
               model: input.model,
               thinkingLevel: input.thinkingLevel,
+              executionBackend: input.executionBackend,
             })
           } catch (error) {
             if (error instanceof BackgroundOpError) throw error

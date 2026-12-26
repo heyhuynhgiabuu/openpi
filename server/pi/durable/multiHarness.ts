@@ -1,7 +1,7 @@
 import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context'
 import { Harness, type Conversation } from '@earendil-works/pi-durable'
 import { slashCommandsOf } from './commands'
-import { attachDurableEvents, watchConversationSettled } from './events'
+import { watchConversationSettled } from './events'
 import { conversationIdOf } from './ids'
 import { importSessionInto } from './importer'
 import { initLifecycleAbort } from './lifecycleAbort'
@@ -27,11 +27,9 @@ export async function openMultiDurableHarness(
   const childWorkspaces = new Map<number, string>()
   const activeStops = new Set<() => Promise<void>>()
   const orchRefreshers = new Map<number, Set<() => void>>()
-  const notifyOrchWatch = (id: number): void => {
-    for (const fn of orchRefreshers.get(id) ?? []) fn()
-  }
-  const workspaceOf = (conversationId: number): string | null =>
-    tracked.get(conversationId)?.cwd ?? childWorkspaces.get(conversationId) ?? null
+  const notifyOrchWatch = (id: number): void => orchRefreshers.get(id)?.forEach((fn) => fn())
+  const workspaceOf = (id: number): string | null =>
+    tracked.get(id)?.cwd ?? childWorkspaces.get(id) ?? null
   const env = createMultiHarnessEnvironment(options, workspaceOf, ctx)
   const { codemode, harness, abort } = await (async () => {
     let cm: { close(): Promise<void> } | undefined
@@ -97,42 +95,63 @@ export async function openMultiDurableHarness(
   }
   const mcpIso = mcp.createMcpIsolationReconciler({
     registry: env.registry,
-    foreignMcpExtensionsFor: (cwd) => env.foreignMcpExtensionsFor(cwd),
+    foreignMcpExtensionsFor: (cwd, isGondolin) => env.foreignMcpExtensionsFor(cwd, isGondolin),
+    isGondolinConversation: (id) => env.envController.isGondolin(id),
     childWorkspaces,
     getConversation: (id) => harness.conversation(conversationIdOf(id), ctx),
     ctx,
   })
-
   const spawnOwnerless = async (
     cwd: string,
-    cfg: Pick<types.CreateConversationInput, 'model' | 'thinkingLevel'>
+    cfg: Pick<types.CreateConversationInput, 'model' | 'thinkingLevel' | 'executionBackend'>
   ) => {
-    await env.syncWorkspaceTrust(cwd)
-    const foreign = mcpIso.foreignExtensions(cwd)
+    const isGondolin = cfg.executionBackend === 'gondolin'
+    if (!isGondolin) await env.syncWorkspaceTrust(cwd)
+    const foreign = mcpIso.foreignExtensions(cwd, false, isGondolin)
     const agent = mcp.buildAgentConfig(cfg, effectiveAgentCwd(cwd), foreign)
-    const conversation = await harness.createConversation(
-      { ownership: { kind: 'ownerless' }, agent },
-      ctx
-    )
-    return { conversation, foreign }
+    return {
+      conversation: await harness.createConversation(
+        { ownership: { kind: 'ownerless' }, agent },
+        ctx
+      ),
+      foreign,
+    }
   }
-
+  const syncOrchRo = (id: number, ro: boolean): void =>
+    env.envController.syncOrchestratorReadOnly(id, ro)
+  const beforeSubmit = async (id: number) => {
+    await env.permissions.clearTurnSkipPreApply(id)
+    await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx, syncOrchRo)
+    return requireTracked(id)
+  }
   return {
     async createConversation(input: types.CreateConversationInput) {
       const { conversation, foreign } = await spawnOwnerless(input.cwd, input)
-      await env.envController.persistWorkspaceEnv(harness, Number(conversation.id), input.cwd, ctx)
-      mcpIso.record(Number(conversation.id), foreign)
+      const id = Number(conversation.id)
+      await env.envController.persistWorkspaceEnv(
+        harness,
+        id,
+        input.cwd,
+        ctx,
+        input.executionBackend
+      )
+      mcpIso.record(id, foreign)
       const entry = registerConversation(conversation, input.cwd)
       await mcpIso.reconcile(tracked.values())
       return toState(entry)
     },
     openConversation: async (input: types.OpenConversationInput) => {
-      await env.syncWorkspaceTrust(input.cwd)
-      return toState(
-        await ops.openTrackedConversation(harness, tracked, input, registerConversation, ctx, () =>
-          mcpIso.reconcile(tracked.values())
-        )
+      const envState = await env.envController.ensureState(input.conversationId, harness, ctx)
+      if (envState.kind !== 'gondolin') await env.syncWorkspaceTrust(input.cwd)
+      const entry = await ops.openTrackedConversation(
+        harness,
+        tracked,
+        input,
+        registerConversation,
+        ctx,
+        () => mcpIso.reconcile(tracked.values())
       )
+      return toState(entry)
     },
     async importJsonlConversation(input: types.ImportJsonlConversationInput) {
       const { conversation: conv, foreign } = await spawnOwnerless(input.cwd, {
@@ -146,40 +165,35 @@ export async function openMultiDurableHarness(
     },
     hasConversation: (id) => tracked.has(id),
     listOpenConversationIds: () => [...tracked.keys()],
-    prompt: async (id, content, requestId) => {
-      await env.permissions.clearTurnSkipPreApply(id)
-      await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
-      return ops.promptConversation(requireTracked(id), content, ctx, requestId)
-    },
-    submitPrompt: async (id, content, requestId) => {
-      await env.permissions.clearTurnSkipPreApply(id)
-      await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
-      return ops.submitPromptConversation(requireTracked(id), content, ctx, requestId)
-    },
-    queue: async (id, content, mode, displayText, requestId) => {
-      await env.permissions.clearTurnSkipPreApply(id)
-      await orchOps.resetOrchestratorIfIdleBeforeSubmit(harness, id, ctx)
-      return ops.queueConversation(requireTracked(id), content, mode, ctx, displayText, requestId)
-    },
+    prompt: async (id, content, requestId) =>
+      ops.promptConversation(await beforeSubmit(id), content, ctx, requestId),
+    submitPrompt: async (id, content, requestId) =>
+      ops.submitPromptConversation(await beforeSubmit(id), content, ctx, requestId),
+    queue: async (id, content, mode, displayText, requestId) =>
+      ops.queueConversation(await beforeSubmit(id), content, mode, ctx, displayText, requestId),
     abortSubmission: (id, submissionId) =>
       ops.abortQueuedSubmission(harness, tracked.get(id), submissionId, ctx),
     getImageProcessor: () => env.getImageProcessor(),
     abort,
     configure: (id, change) => ops.configureConversation(requireTracked(id), change, ctx),
-    ...orchOps.createOrchestratorHarnessActions(harness, options.models, ctx, notifyOrchWatch),
+    ...orchOps.createOrchestratorHarnessActions(
+      harness,
+      options.models,
+      ctx,
+      notifyOrchWatch,
+      syncOrchRo
+    ),
     compact: (id, instructions) =>
       ops.compactConversation(harness, requireTracked(id), instructions, ctx),
     async executeBash(id, command, bash) {
-      const entry = requireTracked(id)
-      const runner = await env.bashRunnerFor(id, entry.cwd)
-      return ops.bashInConversation(runner, entry, command, bash?.excludeFromContext, ctx)
+      const e = requireTracked(id)
+      const runner = await env.bashRunnerFor(id, e.cwd)
+      return ops.bashInConversation(runner, e, command, bash?.excludeFromContext, ctx)
     },
     setSessionName: (id, name) => ops.setConversationName(requireTracked(id), name, ctx),
     async agentState(id: number) {
-      const agent = await requireTracked(id).conversation.agent(ctx)
-      return agent.model
-        ? { model: agent.model, thinkingLevel: agent.thinkingLevel }
-        : { thinkingLevel: agent.thinkingLevel }
+      const { model, thinkingLevel } = await requireTracked(id).conversation.agent(ctx)
+      return model ? { model, thinkingLevel } : { thinkingLevel }
     },
     stats: (id) => ops.statsForConversation(harness, options.storage, requireTracked(id), ctx),
     fork: (id, lineId, header) =>
@@ -192,7 +206,14 @@ export async function openMultiDurableHarness(
         header,
         registerConversation,
         ctx,
-        (b, cwd) => env.envController.persistWorkspaceEnv(harness, b, cwd, ctx)
+        (b, cwd) =>
+          env.envController.persistWorkspaceEnv(
+            harness,
+            b,
+            cwd,
+            ctx,
+            env.envController.isGondolin(id) ? 'gondolin' : undefined
+          )
       ),
     ...readOps.createReadAndExportActions(harness, requireTracked, ctx),
     renderInput: async (id, text) =>
@@ -202,52 +223,24 @@ export async function openMultiDurableHarness(
     promptCommands: async (cwd) =>
       options.userAgentDir ? slashCommandsOf(await env.resolveCustomizations(cwd)) : [],
     diagnostics: () => env.diagnostics,
-    getConversationSnapshot: (id, meta, limit) => {
-      const e = requireTracked(id)
-      return viewOps.snapshotConversationView(
+    getConversationSnapshot: (id, meta, limit) =>
+      readOps.snapshotTrackedView(harness, requireTracked(id), meta, limit, options.models, ctx),
+    subscribeView: (conversationId, getMeta, listener, subOptions) =>
+      readOps.subscribeTrackedView({
         harness,
-        e.conversation,
-        meta,
-        e.queued.textFor,
-        ctx,
-        limit,
-        e.queued.draftFor,
-        options.models
-      )
-    },
-    async subscribeView(conversationId, getMeta, listener, subOptions) {
-      const entry = requireTracked(conversationId)
-      const sub = await viewOps.attachLiveViewSubscription({
-        harness,
-        conversation: entry.conversation,
+        entry: requireTracked(conversationId),
+        conversationId,
         getMeta,
-        queuedTextFor: entry.queued.textFor,
-        queuedDraftFor: entry.queued.draftFor,
         listener,
         onWarn: warnWatch,
+        orchRefreshers,
+        trackStop,
         ctx,
         flushMs: subOptions?.flushMs,
         models: options.models,
-      })
-      const set = orchRefreshers.get(conversationId) ?? new Set<() => void>()
-      set.add(sub.refreshOrchestrator)
-      orchRefreshers.set(conversationId, set)
-      return trackStop(async () => {
-        set.delete(sub.refreshOrchestrator)
-        if (set.size === 0) orchRefreshers.delete(conversationId)
-        await sub.unsubscribe()
-      })
-    },
-    async subscribeEvents(conversationId, onEvent) {
-      const entry = requireTracked(conversationId)
-      let seenAbort = entry.abortGeneration
-      const handle = await attachDurableEvents(entry.conversation, ctx, onEvent, {
-        queuedText: entry.queued.textFor,
-        consumeAborted: () =>
-          entry.abortGeneration === seenAbort ? false : ((seenAbort = entry.abortGeneration), true),
-      })
-      return trackStop(() => handle.stop())
-    },
+      }),
+    subscribeEvents: (id, onEvent) =>
+      readOps.subscribeTrackedEvents(requireTracked(id), onEvent, trackStop, ctx),
     watchRunSettled: (id, cb) => watchConversationSettled(harness, ctx, activeStops, id, cb),
     clearCaches: () => env.clearCaches(),
     getRemoteExecutionEnv: (id, cwd) => env.envController.manager.envForRemote(id, cwd),
@@ -266,20 +259,20 @@ export async function openMultiDurableHarness(
     rehydratePendingUiGates: () => env.uiGate.rehydratePendingGates(ctx),
     replayPendingUiGates: () => env.uiGate.replayPendingGates(ctx),
     searchWorkspaceFiles: (cwd, query, pageSize) => env.searchWorkspaceFiles(cwd, query, pageSize),
-    syncWorkspaceTrust: async (workspacePath) => {
-      await env.syncWorkspaceTrust(workspacePath)
-      await mcpIso.reconcile(tracked.values())
-    },
-    reloadMcp: async (reloadOptions) => {
-      await env.reloadMcp(reloadOptions)
-      await mcpIso.reconcile(tracked.values())
-    },
+    syncWorkspaceTrust: async (ws) => (
+      await env.syncWorkspaceTrust(ws),
+      mcpIso.reconcile(tracked.values())
+    ),
+    reloadMcp: async (opts) => (await env.reloadMcp(opts), mcpIso.reconcile(tracked.values())),
     reloadWebTools: () => env.reloadWebTools(),
     getConversationPermission: (id) =>
       env.permissions.getConversationPermission(id, env.envController.isRemote(id)),
     setConversationPermissionMode: (id, mode) =>
       env.permissions.setConversationPermissionMode(id, mode, env.envController.isRemote(id)),
     clearTurnSkipPreApply: (id) => env.permissions.clearTurnSkipPreApply(id),
+    isGondolinConversation: async (id) =>
+      (await env.envController.ensureState(id, harness, ctx)).kind === 'gondolin',
+    evictGondolinConversation: (id) => env.envController.evictGondolinConversation(id),
     waitIdle: () => harness.waitForIdle(ctx),
     async close(): Promise<void> {
       env.cancelAllBash()

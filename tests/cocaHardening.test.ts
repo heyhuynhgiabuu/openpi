@@ -152,8 +152,9 @@ describe('v0.12.1 Coca hardening (fail-closed, executeBash, CF Access sub)', () 
     try {
       let phase: 'plan' | 'execute' = 'plan'
       const seen: Array<{ readOnly: boolean | undefined; opts?: ShellExecOptions }> = []
-      // SAFETY: test exercises only `stateOf`, `manager.envForLocal`, and `resolveExecutionEnvForConversation`.
+      // SAFETY: test exercises only `ensureState`, `stateOf`, `manager.envForLocal`, and `resolveExecutionEnvForConversation`.
       const envController = {
+        ensureState: async () => ({ kind: 'local' as const }),
         stateOf: () => ({ kind: 'local' as const }),
         manager: { envForLocal: () => makeFakeExecutionEnv(ws, []) },
         resolveExecutionEnvForConversation: async (

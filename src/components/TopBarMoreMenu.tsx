@@ -8,6 +8,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Shield,
 } from '@/lib/icons'
 import { createMemo, createSignal, createTrackedEffect, Show } from 'solid-js'
 import { runtimeCapabilities } from '../lib/daemon/runtimeCapabilities'
@@ -27,6 +28,7 @@ export interface TopBarMoreMenuProps {
   canFork?: boolean
   onNewSession: () => void
   onNewWorktreeSession?: () => void
+  onNewGondolinSession?: () => void
 }
 
 function deriveSessionId(sessionPath: string | null): string | null {
@@ -226,6 +228,22 @@ export function TopBarMoreMenu(props: TopBarMoreMenuProps) {
               >
                 <GitFork size={13} aria-hidden="true" />
                 <span>New in Git Worktree</span>
+              </button>
+            )}
+          </Show>
+
+          <Show when={props.onNewGondolinSession}>
+            {(onGondolin) => (
+              <button
+                type="button"
+                role="menuitem"
+                class="topbar-more-item"
+                onClick={() => runAndClose(onGondolin())}
+              >
+                <Shield size={13} aria-hidden="true" />
+                <span>
+                  {props.onNewWorktreeSession ? 'New in Micro-VM (Worktree)' : 'New in Micro-VM'}
+                </span>
               </button>
             )}
           </Show>
