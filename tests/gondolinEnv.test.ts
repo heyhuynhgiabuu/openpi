@@ -93,6 +93,30 @@ describe('createGondolinExecutionEnv', () => {
     readOnly = false
     const okWrite = await env.writeFile('/workspace/src/new.ts', 'ok', BACKGROUND_CONTEXT)
     expect(okWrite.ok).toBe(true)
+
+    // Dangling symlinks targeting outside host files or .git/hooks MUST be rejected on write.
+    const outsideNew = path.join(path.dirname(workspace), 'pwned-outside.txt')
+    fs.symlinkSync(outsideNew, path.join(workspace, 'dangling-outside'))
+    fs.symlinkSync(
+      path.join(workspace, '.git', 'hooks', 'pre-commit'),
+      path.join(workspace, 'dangling-git-hook')
+    )
+    const danglingOutsideRes = await env.writeFile(
+      '/workspace/dangling-outside',
+      'escaped',
+      BACKGROUND_CONTEXT
+    )
+    expect(danglingOutsideRes.ok).toBe(false)
+    if (!danglingOutsideRes.ok) expect(danglingOutsideRes.error.code).toBe('permission_denied')
+    expect(fs.existsSync(outsideNew)).toBe(false)
+
+    const danglingGitRes = await env.writeFile(
+      '/workspace/dangling-git-hook',
+      '#!/bin/sh\n',
+      BACKGROUND_CONTEXT
+    )
+    expect(danglingGitRes.ok).toBe(false)
+    if (!danglingGitRes.ok) expect(danglingGitRes.error.code).toBe('permission_denied')
   })
 
   it('execs inside Gondolin VM with /workspace cwd, strips host env, streams output, handles abort, and fails closed on VM error', async () => {

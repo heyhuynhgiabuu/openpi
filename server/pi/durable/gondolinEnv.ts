@@ -15,6 +15,7 @@ import {
   GUEST_WORKSPACE,
   isGondolinShadowedSegment,
   mapGondolinGuestPathToHost,
+  rejectUnsafeSymlinkPrefix,
 } from './gondolinPolicy'
 
 export interface GondolinExecOutputChunk {
@@ -71,19 +72,22 @@ export function resolveJailedWorkspacePath(
   }
   const mapped = mapGondolinGuestPathToHost(rawPath, canonicalWorkspace)
   const hostPath = path.isAbsolute(mapped) ? path.resolve(mapped) : path.resolve(currentCwd, mapped)
-  const violation = checkProtectedPath(hostPath, canonicalWorkspace)
+  const canonicalHostPath = canonicalizeLocalPath(hostPath)
+  const symlinkError = rejectUnsafeSymlinkPrefix(canonicalWorkspace, canonicalHostPath, rawPath)
+  if (symlinkError) return err(symlinkError)
+  const violation = checkProtectedPath(canonicalHostPath, canonicalWorkspace)
   if (violation && (violation.level === 'hard' || violation.level === 'scope')) {
     return err(
       new FileError('permission_denied', `Gondolin workspace jail: ${violation.reason}`, rawPath)
     )
   }
-  const guestPath = toGuestRel(canonicalWorkspace, hostPath)
+  const guestPath = toGuestRel(canonicalWorkspace, canonicalHostPath)
   if (!guestPath) {
     return err(
       new FileError('permission_denied', 'Path escapes Gondolin mounted workspace', rawPath)
     )
   }
-  return ok({ hostPath, guestPath })
+  return ok({ hostPath: canonicalHostPath, guestPath })
 }
 
 function filterVisibleEntries(entries: readonly FileInfo[]): FileInfo[] {

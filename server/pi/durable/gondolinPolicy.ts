@@ -1,7 +1,10 @@
+import fs from 'node:fs'
 import path from 'node:path'
+import { FileError } from '@earendil-works/pi-durable/env'
 import { CURATED_EGRESS_ALLOWLIST } from '../../../src/lib/egressAllowlist'
 import type { PermissionRule } from '../../../src/lib/permissionTypes'
 import { evaluateEgressHost, matchesNetworkHostPattern } from '../../services/egressPolicy'
+import { checkProtectedPath } from '../../services/protectedPaths'
 import type { GondolinResolvedSecret } from '../../services/gondolinSecretStore'
 
 export const GUEST_WORKSPACE = '/workspace'
@@ -13,18 +16,26 @@ const SAFE_ENV_TEMPLATES: ReadonlySet<string> = new Set([
   '.env.dist',
 ])
 
-const MUTATING_VFS_OPS: ReadonlySet<string> = new Set([
-  'write_file',
-  'write',
-  'truncate',
-  'unlink',
-  'rename',
-  'mkdir',
-  'rmdir',
-  'chmod',
-  'symlink',
-  'link',
+const READ_ONLY_VFS_OPS: ReadonlySet<string> = new Set([
+  'stat',
+  'lstat',
+  'readdir',
+  'read',
+  'readFile',
+  'read_file',
+  'readlink',
+  'realpath',
+  'access',
+  'statfs',
+  'release',
+  'close',
+  'lookup',
+  'getattr',
+  'getxattr',
+  'listxattr',
 ])
+
+const POSIX_WRITE_OPEN_FLAGS = 0o3 | 0o100 | 0o1000 | 0o2000
 
 export function isGondolinShadowedSegment(name: string): boolean {
   const lower = name.toLowerCase()
@@ -35,26 +46,92 @@ export function isGondolinShadowedSegment(name: string): boolean {
 
 /**
  * Match `.git` (regular worktree pointer file OR directory, any nesting, case-insensitive)
- * and `.env` / `.env.*` secret files (excluding safe templates).
+ * and `.env` / `.env.*` secret files or directories (excluding safe templates).
  */
 export function isGondolinShadowedVfsPath(vfsPath: string): boolean {
   const normalized = vfsPath.replace(/\\/g, '/')
-  const segments = normalized.split('/').filter(Boolean)
-  for (const seg of segments) {
-    if (seg.toLowerCase() === '.git') return true
+  for (const seg of normalized.split('/')) {
+    if (seg && isGondolinShadowedSegment(seg)) return true
   }
-  const base = segments[segments.length - 1]
-  if (!base) return false
-  return isGondolinShadowedSegment(base)
+  return false
 }
 
 export function isMutatingGondolinVfsOp(op: string, flags?: string | number): boolean {
-  if (MUTATING_VFS_OPS.has(op)) return true
+  if (READ_ONLY_VFS_OPS.has(op)) return false
   if (op === 'open') {
-    if (typeof flags === 'string') return /[wa+x]/i.test(flags)
-    if (typeof flags === 'number') return (flags & 0o3) !== 0
+    if (typeof flags === 'string') return flags.length === 0 || /[wa+x]/i.test(flags)
+    if (typeof flags === 'number') return (flags & POSIX_WRITE_OPEN_FLAGS) !== 0
+    return true
   }
-  return false
+  return true
+}
+
+/**
+ * Walk every existing path prefix under `canonicalWorkspace` with `lstatSync` and reject
+ * any dangling symlink, unreadable symlink, or symlink resolving outside the workspace or
+ * onto a protected path (`.git`, `.env*`, etc.).
+ */
+export function rejectUnsafeSymlinkPrefix(
+  canonicalWorkspace: string,
+  canonicalHostPath: string,
+  rawPath: string
+): FileError | null {
+  const rel = path.relative(canonicalWorkspace, canonicalHostPath)
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return new FileError('permission_denied', 'Path escapes Gondolin mounted workspace', rawPath)
+  }
+  if (!rel) return null
+  let cursor = canonicalWorkspace
+  for (const seg of rel.split(path.sep)) {
+    cursor = path.join(cursor, seg)
+    let stat: fs.Stats
+    try {
+      stat = fs.lstatSync(cursor)
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+      if (code === 'ENOENT' || code === 'ENOTDIR') break
+      return new FileError(
+        'permission_denied',
+        'Unable to inspect Gondolin workspace path',
+        rawPath
+      )
+    }
+    if (!stat.isSymbolicLink()) continue
+    let resolved: string
+    try {
+      resolved = fs.realpathSync(cursor)
+    } catch {
+      return new FileError(
+        'permission_denied',
+        'Dangling or unreadable symlink rejected inside Gondolin workspace',
+        rawPath
+      )
+    }
+    const targetViolation = checkProtectedPath(resolved, canonicalWorkspace)
+    if (
+      targetViolation &&
+      (targetViolation.level === 'hard' || targetViolation.level === 'scope')
+    ) {
+      return new FileError(
+        'permission_denied',
+        `Gondolin workspace jail: ${targetViolation.reason}`,
+        rawPath
+      )
+    }
+    const resolvedRel = path.relative(canonicalWorkspace, resolved)
+    if (
+      resolvedRel === '..' ||
+      resolvedRel.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(resolvedRel)
+    ) {
+      return new FileError(
+        'permission_denied',
+        'Symlink escapes Gondolin mounted workspace',
+        rawPath
+      )
+    }
+  }
+  return null
 }
 
 /**

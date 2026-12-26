@@ -1,5 +1,13 @@
-import { createHttpHooks, HttpRequestBlockedError } from '@earendil-works/gondolin'
-import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  createHttpHooks,
+  HttpRequestBlockedError,
+  RealFSProvider,
+  ShadowProvider,
+} from '@earendil-works/gondolin'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { PermissionRule } from '../src/lib/permissionTypes'
 import {
   computeGondolinAllowedHosts,
@@ -20,8 +28,13 @@ function makeRule(action: 'allow' | 'deny', pattern: string): PermissionRule {
   }
 }
 
+const tempDirs: string[] = []
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+})
+
 describe('gondolinPolicy VFS shadow, egress rules, and real createHttpHooks isolation', () => {
-  it('shadows .git (file/dir/nested/uppercase) and .env* secrets while allowing safe templates', () => {
+  it('shadows .git (file/dir/nested/uppercase) and .env* secrets (including nested dirs) while allowing safe templates', async () => {
     for (const shadowed of [
       '/.git',
       '/.GIT',
@@ -29,6 +42,8 @@ describe('gondolinPolicy VFS shadow, egress rules, and real createHttpHooks isol
       '/.git/hooks/pre-commit',
       '/packages/sub/.git',
       '/.env',
+      '/.env/secret',
+      '/.env.local/token',
       '/.ENV.local',
       '/apps/web/.env.production',
     ]) {
@@ -44,11 +59,32 @@ describe('gondolinPolicy VFS shadow, egress rules, and real createHttpHooks isol
     ]) {
       expect(isGondolinShadowedVfsPath(visible), visible).toBe(false)
     }
-    expect(isMutatingGondolinVfsOp('write_file')).toBe(true)
-    expect(isMutatingGondolinVfsOp('unlink')).toBe(true)
+    // Fail-closed read-only allowlist checks (including camelCase writeFile and POSIX open flags).
+    for (const mutating of ['writeFile', 'write_file', 'unlink', 'create', 'setattr', 'unknown']) {
+      expect(isMutatingGondolinVfsOp(mutating), mutating).toBe(true)
+    }
     expect(isMutatingGondolinVfsOp('open', 'w')).toBe(true)
+    expect(isMutatingGondolinVfsOp('open', undefined)).toBe(true)
+    expect(isMutatingGondolinVfsOp('open', 0o100)).toBe(true)
+    expect(isMutatingGondolinVfsOp('open', 0o1000)).toBe(true)
+    expect(isMutatingGondolinVfsOp('open', 0o2000)).toBe(true)
     expect(isMutatingGondolinVfsOp('open', 'r')).toBe(false)
+    expect(isMutatingGondolinVfsOp('open', 0)).toBe(false)
     expect(isMutatingGondolinVfsOp('stat')).toBe(false)
+    expect(isMutatingGondolinVfsOp('readFile')).toBe(false)
+
+    // Verify real Gondolin ShadowProvider + RealFSProvider shadows .git & .env.local in-process.
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'coca-gondolin-shadow-'))
+    tempDirs.push(ws)
+    fs.writeFileSync(path.join(ws, '.git'), 'gitdir: /host/.git/worktrees/wt\n', 'utf8')
+    fs.writeFileSync(path.join(ws, '.env.local'), 'SECRET=1\n', 'utf8')
+    fs.writeFileSync(path.join(ws, '.env.example'), 'SECRET=\n', 'utf8')
+    const shadow = new ShadowProvider(new RealFSProvider(ws), {
+      shouldShadow: ({ path: vfsPath }) => isGondolinShadowedVfsPath(vfsPath),
+    })
+    await expect(shadow.stat('/.git')).rejects.toThrow(/ENOENT|ERRNO_2/)
+    await expect(shadow.stat('/.env.local')).rejects.toThrow(/ENOENT|ERRNO_2/)
+    expect((await shadow.stat('/.env.example')).isFile()).toBe(true)
   })
 
   it('enforces curated allowlist, explicit Allow/Deny rules, and never lets secret hosts bypass egress', () => {

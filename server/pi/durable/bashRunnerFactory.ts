@@ -54,9 +54,10 @@ export async function getOrCreateBashRunner(deps: {
       rootConversationId,
     })
   }
-  const initialEnv =
-    isRemote || isGondolin
-      ? await envController.resolveExecutionEnvForConversation(conversationId, cwd)
+  const initialEnv = isRemote
+    ? await envController.resolveExecutionEnvForConversation(conversationId, cwd)
+    : isGondolin
+      ? await resolveConvBashEnv()
       : envController.manager.envForLocal(cwd)
   const runner = createBashRunner(
     initialEnv,
